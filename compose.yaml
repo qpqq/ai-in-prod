@@ -1,0 +1,13 @@
+name: incident-investigator
+
+services:
+  app:
+    build: .
+    environment:
+      INCIDENT_DATA_DIR: /data
+    volumes:
+      # /data находится внутри контейнера. Томом state управляет Docker.
+      - state:/data
+
+volumes:
+  state:

@@ -1,0 +1,10 @@
+# В контекст сборки передаём только пакет, зависимости и проверки.
+**
+!pyproject.toml
+!uv.lock
+!.python-version
+!src/**/*.py
+!scripts/check.sh
+!tests/**/*.py
+**/*.local
+**/*.local.*

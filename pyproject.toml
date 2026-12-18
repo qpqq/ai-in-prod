@@ -1,0 +1,43 @@
+[project]
+name = "incident-investigator"
+version = "0.1.0"
+description = "Incident investigation and report delivery"
+requires-python = ">=3.15,<3.16"
+dependencies = ["sqlalchemy>=2.1.10,<2.2"]
+
+[project.scripts]
+investigator = "incident_investigator.cli:main"
+
+[build-system]
+requires = ["uv_build==0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2,<10",
+    "ruff>=0.17.8,<1",
+    "ty>=1.5,<2",
+]
+
+[tool.ruff]
+target-version = "py315"
+line-length = 120
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["ANN", "B", "E", "F", "I", "RUF", "SIM", "UP"]
+# В русских комментариях и строках кириллица ожидаема.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.ty.environment]
+python-version = "3.15"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib"]
