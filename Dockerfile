@@ -16,4 +16,5 @@ RUN uv sync --locked
 # Проверки запускаются в том же окружении, что и CLI.
 COPY scripts/check.sh scripts/check.sh
 COPY tests/ tests/
+COPY scenarios/ scenarios/
 CMD ["investigator", "check"]

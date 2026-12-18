@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 from incident_investigator.db.managers.probe import ProbeManager
 from incident_investigator.db.sqlite import open_database
 
+PROBE_VALUE = 42
+
 
 class StorageCheckError(Exception):
     """Проверка каталога или временной базы завершилась ошибкой."""
@@ -40,10 +42,10 @@ def check_storage(
             with Session(connection) as writer, writer.begin():
                 probe = ProbeManager(writer)
                 probe.create_table()
-                probe.add(42)
+                probe.add(PROBE_VALUE)
 
             with Session(engine) as reader:
-                if ProbeManager(reader).read() != 42:
+                if ProbeManager(reader).read() != PROBE_VALUE:
                     raise StorageCheckError('Committed data is not visible to a second connection')
     except (OSError, sqlite3.Error, SQLAlchemyError) as exc:
         raise StorageCheckError(str(exc)) from exc

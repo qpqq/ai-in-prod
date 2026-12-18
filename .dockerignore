@@ -6,5 +6,6 @@
 !src/**/*.py
 !scripts/check.sh
 !tests/**/*.py
+!scenarios/*.json
 **/*.local
 **/*.local.*

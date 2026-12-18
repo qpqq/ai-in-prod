@@ -1,0 +1,8 @@
+{
+  "alert_id": "A1",
+  "service": "payment-service",
+  "severity": "critical",
+  "started_at": "2026-12-01T03:14:00Z",
+  "symptom": "HTTP 500 responses reached 34% of requests",
+  "dataset": "payments-v1"
+}

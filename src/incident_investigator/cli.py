@@ -1,32 +1,80 @@
 """Разбор аргументов и вывод результата в терминал."""
 
 import argparse
+import json
 import os
 import platform
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager
 from importlib.metadata import version
 from pathlib import Path
 
+from incident_investigator.bootstrap import open_jobs
+from incident_investigator.services.jobs import DEFAULT_TIMEOUT_SECONDS, JobError, JobService
 from incident_investigator.services.storage import StorageCheckError, check_storage
+from incident_investigator.worker import run_worker
+
+
+def _parser() -> argparse.ArgumentParser:
+    """Использовать один и тот же способ выбора каталога для всех команд."""
+    parser = argparse.ArgumentParser(prog='investigator', description='Incident investigation service')
+    parser.add_argument('--version', action='version', version=f'%(prog)s {version("incident-investigator")}')
+    commands = parser.add_subparsers(dest='command', required=True)
+    shared = argparse.ArgumentParser(add_help=False)
+    shared.add_argument('--data-dir', type=Path, default=os.getenv('INCIDENT_DATA_DIR', 'var'))
+
+    commands.add_parser('check', parents=[shared], help='Verify SQLite storage and runtime versions')
+    submit = commands.add_parser('submit', parents=[shared], help='Queue an alert from a JSON file')
+    submit.add_argument('alert', type=Path)
+    submit.add_argument('--tenant', required=True, help='Team submitting the alert')
+    submit.add_argument('--key', required=True, help='Idempotency key within the team')
+    submit.add_argument(
+        '--timeout', type=int, default=DEFAULT_TIMEOUT_SECONDS, help='Job deadline in seconds from submission'
+    )
+
+    status = commands.add_parser('status', parents=[shared], help='Show the job and its steps')
+    status.add_argument('job_id', type=int)
+    worker = commands.add_parser('worker', parents=[shared], help='Process queued alerts')
+    worker.add_argument('--once', action='store_true', help='Process at most one step and exit')
+    return parser
+
+
+def _emit(data: dict[str, object]) -> None:
+    """Печатать каждое событие отдельной строкой без задержек буферизации."""
+    print(json.dumps(data, ensure_ascii=False), flush=True)
 
 
 def main(
     argv: Sequence[str] | None = None,
     *,
     storage_check: Callable[[Path], str] = check_storage,
+    jobs_factory: Callable[[Path], AbstractContextManager[JobService]] = open_jobs,
 ) -> int:
-    """Передать выбранный каталог сервису и оформить результат для терминала."""
-    parser = argparse.ArgumentParser(prog='investigator', description='Incident investigation service')
-    parser.add_argument('--version', action='version', version=f'%(prog)s {version("incident-investigator")}')
-    commands = parser.add_subparsers(dest='command', required=True)
-    check = commands.add_parser('check', help='Verify SQLite storage and runtime versions')
-    check.add_argument('--data-dir', type=Path, default=os.getenv('INCIDENT_DATA_DIR', 'var'))
-
+    """Преобразовать входные данные CLI в вызов сервиса и вернуть код завершения."""
+    parser = _parser()
     args = parser.parse_args(argv)
     try:
-        sqlite_version = storage_check(args.data_dir)
+        if args.command == 'check':
+            sqlite_version = storage_check(args.data_dir)
+            print(f'Python {platform.python_version()} | SQLite {sqlite_version} | WAL OK')
+            return 0
+
+        with jobs_factory(args.data_dir) as jobs:
+            if args.command == 'submit':
+                try:
+                    alert = json.loads(args.alert.read_text(encoding='utf-8'))
+                except (OSError, ValueError) as exc:
+                    parser.error(f'Cannot read alert {args.alert}: {exc}')
+                job_id = jobs.submit(args.tenant, args.key, alert, timeout=args.timeout)
+                _emit({'job_id': job_id})
+            elif args.command == 'status':
+                _emit(jobs.status(args.job_id))
+            elif args.command == 'worker':
+                run_worker(jobs, once=args.once, emit=_emit)
     except StorageCheckError as exc:
         parser.exit(1, f'Storage check failed for {args.data_dir}: {exc}\n')
-
-    print(f'Python {platform.python_version()} | SQLite {sqlite_version} | WAL OK')
+    except JobError as exc:
+        parser.exit(1, f'{exc}\n')
+    except KeyboardInterrupt:
+        return 130
     return 0
