@@ -21,4 +21,4 @@ class Step(Base):
     queued_at: Mapped[float]
     finished_at: Mapped[float | None]
     attempts: Mapped[int] = mapped_column(default=0)
-    result: Mapped[dict[str, str] | None] = mapped_column(JSON)
+    result: Mapped[dict[str, object] | None] = mapped_column(JSON)

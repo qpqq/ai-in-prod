@@ -12,10 +12,12 @@ def main() -> None:
     parser.add_argument('--output', type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument('--seed', type=int, default=DEFAULT_SEED)
     args = parser.parse_args()
+
     try:
         generate(args.output, args.seed)
     except OSError as exc:
         parser.error(str(exc))
+
     print(f'Snapshots written to {args.output} (seed={args.seed})')
 
 

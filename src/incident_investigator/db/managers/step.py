@@ -25,12 +25,16 @@ class StepManager:
         """Вернуть историю шагов в порядке постановки в очередь."""
         return self.session.scalars(select(Step).filter_by(job_id=job_id).order_by(Step.id)).all()
 
-    def first_queued(self, name: StepName) -> tuple[Job, Step] | None:
-        """Найти первый доступный шаг указанного вида вместе с заявкой."""
+    def get(self, step_id: int) -> Step | None:
+        """Найти шаг для проверки актуальности попытки."""
+        return self.session.get(Step, step_id)
+
+    def first_queued(self, *names: StepName) -> tuple[Job, Step] | None:
+        """Найти первый доступный шаг одного из указанных видов вместе с заявкой."""
         statement = (
             select(Job, Step)
             .join(Step)
-            .where(Job.status == JobStatus.QUEUED, Step.status == StepStatus.QUEUED, Step.name == name)
+            .where(Job.status == JobStatus.QUEUED, Step.status == StepStatus.QUEUED, Step.name.in_(names))
             .order_by(Step.id)
             .limit(1)
         )

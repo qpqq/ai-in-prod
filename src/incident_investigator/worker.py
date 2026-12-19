@@ -3,6 +3,7 @@
 import time
 from collections.abc import Callable
 
+from incident_investigator.services.investigation import InvestigationService
 from incident_investigator.services.jobs import JobService
 
 POLL_INTERVAL_SECONDS = 0.5
@@ -10,20 +11,29 @@ POLL_INTERVAL_SECONDS = 0.5
 
 def run_worker(
     jobs: JobService,
+    investigation: InvestigationService,
     *,
     once: bool,
+    drain: bool,
     emit: Callable[[dict[str, object]], None],
 ) -> None:
-    """Обрабатывать очередь до остановки или выполнить одну попытку выбора работы."""
+    """Обрабатывать очередь постоянно, до её опустошения или ровно один шаг."""
     while True:
-        result = jobs.prepare_next()
+        # Один проход цикла соответствует одному сохранённому шагу, даже если задача длинная.
+        result = jobs.prepare_next() or investigation.run_next()
         if result is not None:
             emit(result)
-        elif once:
-            emit({'status': 'IDLE'})
+            if once:
+                return
+            continue
+
+        # Задачи на согласовании не удерживают процесс в режиме --drain.
+        if drain:
+            return
 
         if once:
+            emit({'status': 'IDLE'})
             return
-        if result is None:
-            # При пустой очереди процесс спит без открытой транзакции.
-            time.sleep(POLL_INTERVAL_SECONDS)
+
+        # При пустой очереди процесс спит без открытой транзакции.
+        time.sleep(POLL_INTERVAL_SECONDS)

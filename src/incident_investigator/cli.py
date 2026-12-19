@@ -9,7 +9,8 @@ from contextlib import AbstractContextManager
 from importlib.metadata import version
 from pathlib import Path
 
-from incident_investigator.bootstrap import open_jobs
+from incident_investigator.bootstrap import open_investigation, open_jobs
+from incident_investigator.enums import ModelMode
 from incident_investigator.services.jobs import DEFAULT_TIMEOUT_SECONDS, JobError, JobService
 from incident_investigator.services.storage import StorageCheckError, check_storage
 from incident_investigator.worker import run_worker
@@ -34,8 +35,13 @@ def _parser() -> argparse.ArgumentParser:
 
     status = commands.add_parser('status', parents=[shared], help='Show the job and its steps')
     status.add_argument('job_id', type=int)
+
     worker = commands.add_parser('worker', parents=[shared], help='Process queued alerts')
-    worker.add_argument('--once', action='store_true', help='Process at most one step and exit')
+    worker.add_argument('--mode', choices=list(ModelMode), default=ModelMode.SIMULATED, type=ModelMode)
+
+    limit = worker.add_mutually_exclusive_group()
+    limit.add_argument('--drain', action='store_true', help='Stop when no steps are ready')
+    limit.add_argument('--once', action='store_true', help='Process at most one step and exit')
     return parser
 
 
@@ -65,12 +71,16 @@ def main(
                     alert = json.loads(args.alert.read_text(encoding='utf-8'))
                 except (OSError, ValueError) as exc:
                     parser.error(f'Cannot read alert {args.alert}: {exc}')
+
                 job_id = jobs.submit(args.tenant, args.key, alert, timeout=args.timeout)
                 _emit({'job_id': job_id})
+
             elif args.command == 'status':
                 _emit(jobs.status(args.job_id))
+
             elif args.command == 'worker':
-                run_worker(jobs, once=args.once, emit=_emit)
+                with open_investigation(jobs, args.mode) as investigation:
+                    run_worker(jobs, investigation, once=args.once, drain=args.drain, emit=_emit)
     except StorageCheckError as exc:
         parser.exit(1, f'Storage check failed for {args.data_dir}: {exc}\n')
     except JobError as exc:

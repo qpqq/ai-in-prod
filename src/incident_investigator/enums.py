@@ -32,3 +32,39 @@ class StepName(StrEnum):
 
     PREPARE = 'prepare'
     INVESTIGATE = 'investigate'
+    READ = 'read'
+
+
+class Action(StrEnum):
+    """Доступные решения. Публикацией управляет отдельный процесс согласования."""
+
+    LOGS = 'search_logs'
+    LIST_METRICS = 'list_metrics'
+    METRICS = 'query_metrics'
+    DEPLOYMENTS = 'list_deployments'
+    CONFIG = 'diff_config'
+    DRAFT = 'draft'
+
+
+class ModelMode(StrEnum):
+    """Явный выбор реализации при запуске воркера."""
+
+    SIMULATED = 'simulated'
+    HTTP = 'http'
+
+
+class LogLevel(StrEnum):
+    """Уровни журнала приложения для точного поиска."""
+
+    DEBUG = 'DEBUG'
+    INFO = 'INFO'
+    WARNING = 'WARNING'
+    ERROR = 'ERROR'
+    CRITICAL = 'CRITICAL'
+
+
+class DeploymentStatus(StrEnum):
+    """Результат выпуска в журнале CI/CD."""
+
+    SUCCESS = 'success'
+    FAILED = 'failed'

@@ -12,12 +12,14 @@ from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.enums import JobStatus, StepName, StepStatus
+from incident_investigator.investigation import LOOKBACK_MINUTES
 
+MAX_ALERT_BYTES = 4096
 DEFAULT_TIMEOUT_SECONDS = 15 * 60
 MAX_TIMEOUT_SECONDS = 2**31 - 1
 DEFAULT_PRIORITY = 0
 DEFAULT_MAX_ATTEMPTS = 3
-LOOKBACK = timedelta(minutes=15)
+LOOKBACK = timedelta(minutes=LOOKBACK_MINUTES)
 ALERT_FIELDS = ('alert_id', 'service', 'severity', 'started_at', 'symptom', 'dataset')
 
 
@@ -36,6 +38,9 @@ def _validate_alert(data: object) -> dict[str, str]:
         if not isinstance(value, str) or not value.strip():
             raise JobError(f'Expected a non-empty string for {field}')
         alert[field] = value.strip()
+
+    if sum(len(value.encode()) for value in alert.values()) > MAX_ALERT_BYTES:
+        raise JobError('Alert exceeds the input limit')
 
     try:
         started = datetime.fromisoformat(alert['started_at'])
@@ -117,7 +122,15 @@ class JobService:
             job = JobManager(session).get(job_id)
             if job is None:
                 raise JobError(f'Job {job_id} not found')
+
+            steps = StepManager(session).for_job(job_id)
+
+            # Черновик останется доступен и после добавления шага публикации.
+            draft_result = next((step.result for step in reversed(steps) if step.result and 'draft' in step.result), {})
+
             return {
+                'draft': draft_result.get('draft'),
+                'approval_id': draft_result.get('approval_id'),
                 'job_id': job.id,
                 'tenant_id': job.tenant_id,
                 'alert': job.alert,
@@ -136,7 +149,7 @@ class JobService:
                         'finished_at': step.finished_at,
                         'result': step.result,
                     }
-                    for step in StepManager(session).for_job(job_id)
+                    for step in steps
                 ],
             }
 
@@ -153,12 +166,13 @@ class JobService:
             job, step = pair
             now = self.clock()
             step.finished_at = now
+
             if now >= job.deadline:
                 job.status = JobStatus.TIMED_OUT
                 step.status = StepStatus.TIMED_OUT
             else:
                 step.attempts += 1
-                step.result = _search_window(job.alert)
+                step.result = dict(_search_window(job.alert))
                 step.status = StepStatus.SUCCEEDED
                 steps.add(Step(job_id=job.id, name=StepName.INVESTIGATE, status=StepStatus.QUEUED, queued_at=now))
 
