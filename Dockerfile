@@ -17,4 +17,7 @@ RUN uv sync --locked
 COPY scripts/check.sh scripts/check.sh
 COPY tests/ tests/
 COPY scenarios/ scenarios/
+
+# Готовим один и тот же снимок для всех процессов из этого образа.
+RUN python -m incident_investigator.telemetry
 CMD ["investigator", "check"]

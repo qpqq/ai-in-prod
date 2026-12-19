@@ -39,3 +39,6 @@ dist/
 .vscode/
 .DS_Store
 node_modules/
+
+# Синтетические выгрузки воспроизводятся генератором из фиксированного seed.
+/scenarios/snapshots/
