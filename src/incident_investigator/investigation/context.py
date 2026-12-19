@@ -87,13 +87,21 @@ class Context:
         return [item['id'] for item in self.reads if item['id'] is not None]
 
 
+@dataclass(frozen=True)
+class ModelReply:
+    """Решение проверяется отдельно от счётчиков, которые присылает сервер."""
+
+    decision: object
+    usage: dict[str, int] | None = None
+
+
 class Model(Protocol):
     """Симулятор и HTTP-клиент получают одинаковый набор данных."""
 
     mode: ModelMode
     name: str
 
-    def decide(self, context: Context) -> object:
+    def decide(self, context: Context) -> ModelReply:
         """Предложить одно действие или вернуть черновик с источниками."""
         ...
 

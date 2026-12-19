@@ -40,7 +40,31 @@ uv run --locked investigator status 1
 - `--drain` обрабатывает доступные шаги до опустошения очереди. Согласования в этот момент могут оставаться открытыми.
 - Без этих флагов процесс продолжает ждать новые заявки.
 
-Режим принятия решений выбирается отдельно. В режиме `--mode simulated` симулятор выбирает действие по уже прочитанным документам. Альтернатива — `--mode http` для сервера с интерфейсом Chat Completions. Этому режиму нужны переменные `INCIDENT_MODEL_URL` (полный адрес обработчика), `INCIDENT_MODEL_NAME` и при необходимости `INCIDENT_MODEL_KEY`. В HTTP-режиме содержимое алерта и собранные документы отправляются на указанный сервер. Для раздельных экспериментов используйте разные каталоги данных.
+### Запуск с моделью
+
+По умолчанию воркер использует симулятор. С флагом `--mode http` он отправляет алерт и выбранные фрагменты телеметрии серверу с интерфейсом Chat Completions. В примере для HTTP-воркера создаётся отдельная очередь, чтобы он не забрал заявки из тестов.
+
+Пример локального запуска с [DeepSeek V4 Flash](https://plusvibeapi.ru/model/deepseek-v4-flash-0731) через PlusVibe. Сохраните ключ одной строкой в `.secrets/plusvibeapi-api-key.txt`. Снимки создаются один раз по инструкции выше.
+
+```sh
+export INCIDENT_MODEL_URL=https://gw.plusvibeapi.ru/v1/chat/completions
+export INCIDENT_MODEL_NAME=deepseek-v4-flash-0731:free
+export INCIDENT_MODEL_KEY_FILE=.secrets/plusvibeapi-api-key.txt
+export INCIDENT_MODEL_REASONING_EFFORT=none
+export INCIDENT_DATA_DIR="$(mktemp -d)"
+
+uv run --locked investigator submit scenarios/payment.json --tenant backend --key demo-http
+uv run --locked investigator worker --mode http --drain
+uv run --locked investigator status 1
+```
+
+Если выбранная модель недоступна, воркер завершит шаг с ошибкой.
+
+Для другого сервера укажите полный URL обработчика и имя модели. Ключ можно передать через `INCIDENT_MODEL_KEY` вместо файла. Для локального сервера без авторизации обе переменные ключа можно оставить незаданными.
+
+- `INCIDENT_MODEL_REASONING_EFFORT` передаётся только при явной настройке. Некоторые серверы включают внутренние рассуждения в общий лимит ответа.
+- `INCIDENT_MODEL_MAX_TOKENS` ограничивает ответ одного вызова. По умолчанию 512 токенов, допустимо от 1 до 2048. Таймаут ожидания данных от сервера составляет 90 секунд.
+- Если сервер возвращает расход токенов, в `result.usage` успешного шага `investigate` появятся `prompt_tokens` и `completion_tokens`. Для учёта прерванных запросов нужна статистика провайдера.
 
 ## Источники и инструменты
 

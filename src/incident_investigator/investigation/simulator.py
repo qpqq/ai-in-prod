@@ -4,7 +4,7 @@ from datetime import datetime
 
 from incident_investigator.enums import Action, LogLevel, ModelMode
 
-from .context import Context, InvestigationError
+from .context import Context, InvestigationError, ModelReply
 
 type Series = dict[str, dict[int, float]]
 
@@ -141,7 +141,11 @@ class Simulator:
     mode = ModelMode.SIMULATED
     name = 'rules-v2'
 
-    def decide(self, context: Context) -> dict[str, object]:
+    def decide(self, context: Context) -> ModelReply:
+        """Вернуть решение без счётчиков токенов, которых у симулятора нет."""
+        return ModelReply(self._choose(context))
+
+    def _choose(self, context: Context) -> dict[str, object]:
         """Проверить сигнал в логах, затем проверить гипотезу по независимым источникам."""
         if not context.reads:
             return {'action': Action.LOGS, 'arguments': {'level': LogLevel.ERROR}}

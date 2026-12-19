@@ -49,7 +49,7 @@ def test_http_request_uses_only_read_evidence() -> None:
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         model = ChatModel(client, 'https://example.invalid/chat/completions', 'fixture')
-        assert validate_decision(model.decide(context), context) == {
+        assert validate_decision(model.decide(context).decision, context) == {
             'action': Action.METRICS,
             'arguments': {'names': ['db_pool_size']},
         }
@@ -122,3 +122,42 @@ def test_config_requires_observed_pair() -> None:
 
     with pytest.raises(InvestigationError, match='observed release'):
         validate_decision({'action': 'diff_config', 'arguments': {'before': '123abcd', 'after': '999abcd'}}, context)
+
+
+def test_reasoning_and_token_accounting() -> None:
+    """В журнал попадают только числовые поля расхода, даже если API вернул больше данных."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        """Проверить настройки вызова и вернуть независимые данные модели и сервера."""
+        body = json.loads(request.content)
+        assert body['reasoning_effort'] == 'none'
+        assert body['max_tokens'] == 1024
+
+        return httpx.Response(
+            200,
+            json={
+                'usage': {'prompt_tokens': 410, 'completion_tokens': 10, 'extra': 'private'},
+                'choices': [{'message': {'content': '{"action":"list_metrics"}', 'reasoning_content': 'private'}}],
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        model = ChatModel(client, 'https://example.invalid', 'fixture', reasoning_effort='none', max_tokens=1024)
+        reply = model.decide(Context({}, {}, []))
+
+    assert reply.decision == {'action': 'list_metrics'}
+    assert reply.usage == {'prompt_tokens': 410, 'completion_tokens': 10}
+
+
+def test_truncated_reply() -> None:
+    """Если провайдер потратил лимит на рассуждения, причина понятна даже при пустом JSON."""
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        """Имитировать достижение лимита токенов без передачи нестандартных параметров."""
+        assert 'reasoning_effort' not in json.loads(request.content)
+        return httpx.Response(200, json={'choices': [{'finish_reason': 'length', 'message': {'content': ''}}]})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        model = ChatModel(client, 'https://example.invalid', 'fixture')
+        with pytest.raises(InvestigationError, match='output token limit'):
+            model.decide(Context({}, {}, []))

@@ -127,8 +127,13 @@ class InvestigationService:
         if work.decisions >= MAX_DECISIONS:
             raise InvestigationError('Decision limit exceeded')
 
-        decision = validate_decision(self.model.decide(work.context), work.context)
+        reply = self.model.decide(work.context)
+        decision = validate_decision(reply.decision, work.context)
         result: dict[str, object] = {'mode': self.model.mode, 'model': self.model.name, 'action': decision['action']}
+
+        # Расход сохраняем на шаге решения. Он не входит в черновик или следующий запрос.
+        if reply.usage is not None:
+            result['usage'] = reply.usage
 
         # Номер согласования создаём вместе с финальным текстом, до перехода в ожидание.
         if decision['action'] == Action.DRAFT:

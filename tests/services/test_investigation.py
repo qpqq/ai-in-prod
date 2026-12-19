@@ -5,11 +5,13 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 
 from incident_investigator.bootstrap import open_jobs
 from incident_investigator.enums import Action, JobStatus, StepName
 from incident_investigator.investigation.context import Context
+from incident_investigator.investigation.models import ChatModel
 from incident_investigator.investigation.simulator import Simulator
 from incident_investigator.investigation.sources import read_source
 from incident_investigator.services.investigation import InvestigationService
@@ -88,7 +90,7 @@ def test_invalid_action_fails_without_reading_files(tmp_path: Path, snapshots: P
     class InvalidSimulator(Simulator):
         """Сценарий ошибочного решения."""
 
-        def decide(self, context: Context) -> dict[str, object]:
+        def _choose(self, context: Context) -> dict[str, object]:
             """Вернуть действие, которое может разрешить только инженер."""
             return {'action': 'approve'}
 
@@ -102,3 +104,48 @@ def test_invalid_action_fails_without_reading_files(tmp_path: Path, snapshots: P
         assert result and result['step'] == StepName.INVESTIGATE
         assert jobs.status(job_id)['status'] is JobStatus.FAILED
         assert investigation.run_next() is None
+
+
+def test_http_usage_is_persisted_separately(tmp_path: Path, snapshots: Path) -> None:
+    """Хранить число токенов каждого решения отдельно от результатов чтения источников."""
+    responses = iter(
+        [
+            {'action': 'search_logs', 'arguments': {'level': 'ERROR'}},
+            {
+                'action': 'draft',
+                'hypothesis': 'Write failed.',
+                'sources': ['S1'],
+                'limitations': 'Disk metrics not checked.',
+                'next_check': 'Check free space.',
+            },
+        ]
+    )
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        """Отдать два ответа через транспорт в памяти и проверить изоляцию контекста."""
+        prompt = json.loads(request.content)['messages'][-1]['content']
+        assert 'prompt_tokens' not in prompt
+
+        return httpx.Response(
+            200,
+            json={
+                'usage': {'prompt_tokens': 123, 'completion_tokens': 45},
+                'choices': [{'message': {'content': json.dumps(next(responses))}}],
+            },
+        )
+
+    with open_jobs(tmp_path) as jobs, httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        model = ChatModel(client, 'https://example.invalid', 'fixture')
+        investigation = InvestigationService(jobs, model, partial(read_source, snapshots))
+
+        job_id = jobs.submit('media', 'upload', UPLOAD)
+        jobs.prepare_next()
+        for _ in range(3):
+            assert investigation.run_next()
+
+        status = jobs.status(job_id)
+        assert status['status'] is JobStatus.WAITING_EVENT
+        assert isinstance(status['steps'], list)
+        decisions = [step['result'] for step in status['steps'] if step['name'] == StepName.INVESTIGATE]
+        assert [item['usage'] for item in decisions] == [{'prompt_tokens': 123, 'completion_tokens': 45}] * 2
+        assert 'usage' not in decisions[-1]['draft']
