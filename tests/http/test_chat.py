@@ -1,7 +1,7 @@
 """Контракт HTTP-клиента и проверки решения без сетевых обращений."""
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 import httpx
 import pytest
@@ -14,17 +14,10 @@ from incident_investigator.services.investigation.context import (
     InvestigationError,
 )
 
-LOG = Observation(
-    action=Action.LOGS,
-    arguments={'level': 'ERROR', 'contains': '', 'limit': 3, 'minutes': 15},
-    id='S1',
-    data={'matches': 12},
-)
 
-
-def test_http_request_uses_only_read_evidence() -> None:
+def test_http_request_uses_only_read_evidence(context: Context, log_read: Observation) -> None:
     """Транспорт в памяти принимает запрос и возвращает следующий шаг без запуска модели."""
-    context = Context({'service': 'payments'}, {}, [LOG])
+    context = replace(context, reads=[log_read])
 
     def respond(request: httpx.Request) -> httpx.Response:
         """Проверить видимость данных и ограничение генерации на границе клиента."""
@@ -33,7 +26,7 @@ def test_http_request_uses_only_read_evidence() -> None:
         assert body['max_tokens'] > 0
 
         prompt = json.loads(body['messages'][-1]['content'])
-        assert prompt['observations'] == [asdict(LOG)]
+        assert prompt['observations'] == [asdict(log_read)]
         assert 'search_logs' in prompt['allowed']
         assert 'draft' in prompt['allowed']
 
@@ -53,16 +46,16 @@ def test_http_request_uses_only_read_evidence() -> None:
         )
 
 
-def test_http_failure_does_not_expose_response() -> None:
+def test_http_failure_does_not_expose_response(context: Context) -> None:
     """В журнал должна попасть причина отказа без содержимого ответа провайдера."""
     transport = httpx.MockTransport(lambda _: httpx.Response(503, text='private upstream error'))
     with httpx.Client(transport=transport) as client:
         model = ChatModel(client, 'https://example.invalid/chat/completions', 'fixture')
         with pytest.raises(InvestigationError, match=r'^Model HTTP status 503$'):
-            model.decide(Context({}, {}, []))
+            model.decide(context)
 
 
-def test_reasoning_and_token_accounting() -> None:
+def test_reasoning_and_token_accounting(context: Context) -> None:
     """В журнал попадают только числовые поля расхода, даже если API вернул больше данных."""
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -81,13 +74,13 @@ def test_reasoning_and_token_accounting() -> None:
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         model = ChatModel(client, 'https://example.invalid', 'fixture', reasoning_effort='none', max_tokens=1024)
-        reply = model.decide(Context({}, {}, []))
+        reply = model.decide(context)
 
     assert reply.decision == {'action': 'list_metrics'}
     assert reply.usage == {'prompt_tokens': 410, 'completion_tokens': 10}
 
 
-def test_truncated_reply() -> None:
+def test_truncated_reply(context: Context) -> None:
     """Если провайдер потратил лимит на рассуждения, причина понятна даже при пустом JSON."""
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -98,4 +91,4 @@ def test_truncated_reply() -> None:
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         model = ChatModel(client, 'https://example.invalid', 'fixture')
         with pytest.raises(InvestigationError, match='output token limit'):
-            model.decide(Context({}, {}, []))
+            model.decide(context)

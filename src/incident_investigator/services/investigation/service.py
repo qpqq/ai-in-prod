@@ -2,13 +2,14 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
-from typing import Any, cast
+from typing import Any
 from uuid import uuid4
 
 from incident_investigator.db.managers.step import StepManager
 from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
+from incident_investigator.schemas.alert import Alert, SearchWindow
 from incident_investigator.schemas.enums import Action, StepName, StepStatus
 from incident_investigator.schemas.investigation import DraftDecision, Observation, ToolQuery
 
@@ -21,7 +22,7 @@ from .context import (
     Model,
 )
 
-type Reader = Callable[[dict[str, str], Action, dict[str, Any]], dict[str, Any]]
+type Reader = Callable[[SearchWindow, Action, dict[str, Any]], dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -45,7 +46,7 @@ class InvestigationService:
 
     def _restore(self, job: Job, history: Sequence[Step]) -> tuple[Context, dict[str, object] | None, int]:
         """Собрать контекст и найти решение, которое ещё не исполнил инструмент."""
-        window: dict[str, str] = {}
+        window = None
         reads: list[Observation] = []
         decisions = 0
         query = None
@@ -57,7 +58,7 @@ class InvestigationService:
 
             result = previous.result
             if previous.name == StepName.PREPARE:
-                window = cast(dict[str, str], result)
+                window = SearchWindow.from_record(result)
 
             elif previous.name == StepName.INVESTIGATE:
                 # После перезапуска нельзя незаметно продолжить реальный прогон симулятором.
@@ -72,7 +73,10 @@ class InvestigationService:
                 reads.append(Observation.from_record(result))
                 query = None
 
-        return Context(job.alert, window, reads), query, decisions
+        if window is None:
+            raise JobError(f'Job {job.id} has no prepared search window')
+
+        return Context(Alert(**job.alert), window, reads), query, decisions
 
     def _claim(self) -> Work | None:
         """Восстановить контекст из завершённых шагов и закрепить текущую попытку."""

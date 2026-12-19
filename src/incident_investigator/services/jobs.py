@@ -1,8 +1,8 @@
 """Приём алертов, чтение состояния и подготовка входных данных расследования."""
 
 import time
-from collections.abc import Callable, Mapping
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable
+from dataclasses import asdict
 
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -13,60 +13,18 @@ from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.event import Event
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
+from incident_investigator.schemas.alert import Alert, SearchWindow
 from incident_investigator.schemas.enums import JobStatus, StepName, StepStatus
-from incident_investigator.services.investigation import LOOKBACK_MINUTES
 from incident_investigator.services.notices import COMPONENTS
 
-MAX_ALERT_BYTES = 4096
 DEFAULT_TIMEOUT_SECONDS = 15 * 60
 MAX_TIMEOUT_SECONDS = 2**31 - 1
 DEFAULT_PRIORITY = 0
 DEFAULT_MAX_ATTEMPTS = 3
-LOOKBACK = timedelta(minutes=LOOKBACK_MINUTES)
-ALERT_FIELDS = ('alert_id', 'service', 'severity', 'started_at', 'symptom', 'dataset')
 
 
 class JobError(Exception):
     """Заявку нельзя принять или найти по указанным параметрам."""
-
-
-def _validate_alert(data: object) -> dict[str, str]:
-    """Сохранить только известные поля и привести время наблюдения к UTC."""
-    if not isinstance(data, dict) or set(data) != set(ALERT_FIELDS):
-        raise JobError(f'Expected a JSON object with fields: {", ".join(ALERT_FIELDS)}')
-
-    alert: dict[str, str] = {}
-    for field in ALERT_FIELDS:
-        value = data[field]
-        if not isinstance(value, str) or not value.strip():
-            raise JobError(f'Expected a non-empty string for {field}')
-        alert[field] = value.strip()
-
-    if sum(len(value.encode()) for value in alert.values()) > MAX_ALERT_BYTES:
-        raise JobError('Alert exceeds the input limit')
-
-    try:
-        started = datetime.fromisoformat(alert['started_at'])
-        if started.tzinfo is None:
-            raise ValueError
-        started = started.astimezone(UTC)
-        if started < datetime.min.replace(tzinfo=UTC) + LOOKBACK:
-            raise ValueError
-        alert['started_at'] = started.isoformat()
-    except (ValueError, OverflowError) as exc:
-        raise JobError('Expected started_at in ISO 8601 format with a UTC offset') from exc
-    return alert
-
-
-def _search_window(alert: Mapping[str, str]) -> dict[str, str]:
-    """Выбрать данные перед сигналом, включая изменения перед сбоем."""
-    end = datetime.fromisoformat(alert['started_at'])
-    return {
-        'service': alert['service'],
-        'dataset': alert['dataset'],
-        'from': (end - LOOKBACK).isoformat(),
-        'to': end.isoformat(),
-    }
 
 
 def event_result(event: Event) -> dict[str, object]:
@@ -104,24 +62,29 @@ class JobService:
             raise JobError('Tenant and request key must not be empty')
         if not 0 < timeout <= MAX_TIMEOUT_SECONDS:
             raise JobError(f'Timeout must be between 1 and {MAX_TIMEOUT_SECONDS} seconds')
-        alert = _validate_alert(data)
+        try:
+            alert = Alert.parse(data)
+        except ValueError as exc:
+            raise JobError(str(exc)) from exc
+
+        snapshot = asdict(alert)
 
         with transaction(self.sessions, write=True) as session:
             jobs = JobManager(session)
             previous = jobs.by_key(tenant_id, request_key)
             if previous is not None:
-                if previous.alert != alert or previous.timeout_seconds != timeout:
+                if previous.alert != snapshot or previous.timeout_seconds != timeout:
                     raise JobError('Request key already used with different parameters')
                 return previous.id
 
-            if alert['service'] not in COMPONENTS:
+            if alert.service not in COMPONENTS:
                 raise JobError('No public component configured for this service')
 
             now = self.clock()
             job = Job(
                 tenant_id=tenant_id,
                 request_key=request_key,
-                alert=alert,
+                alert=snapshot,
                 created_at=now,
                 deadline=now + timeout,
                 timeout_seconds=timeout,
@@ -211,7 +174,8 @@ class JobService:
                 step.status = StepStatus.TIMED_OUT
             else:
                 step.attempts += 1
-                step.result = dict(_search_window(job.alert))
+                window = SearchWindow.before(Alert(**job.alert))
+                step.result = dict(window.to_record())
                 step.status = StepStatus.SUCCEEDED
                 steps.add(Step(job_id=job.id, name=StepName.INVESTIGATE, status=StepStatus.QUEUED, queued_at=now))
 

@@ -4,11 +4,10 @@ import re
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from incident_investigator.schemas.alert import LOOKBACK_MINUTES, Alert, SearchWindow
 from incident_investigator.schemas.enums import Action, DeploymentStatus, LogLevel, ModelMode
 from incident_investigator.schemas.investigation import Draft, DraftDecision, Observation, ToolQuery
 from incident_investigator.services.notices import prepare_notice
-
-from . import LOOKBACK_MINUTES
 
 MAX_READS = 8
 MAX_DECISIONS = MAX_READS + 1
@@ -28,8 +27,8 @@ class InvestigationError(Exception):
 class Context:
     """История всех запросов, включая повторные обращения с другими фильтрами."""
 
-    alert: dict[str, str]
-    window: dict[str, str]
+    alert: Alert
+    window: SearchWindow
     reads: list[Observation]
 
     @property
@@ -163,7 +162,7 @@ class Context:
             limitations=raw['limitations'],
             next_check=raw['next_check'],
         )
-        notice = prepare_notice(self.alert['service'], raw.get('notice'))
+        notice = prepare_notice(self.alert.service, raw.get('notice'))
         return DraftDecision(draft, notice)
 
     def validate_decision(self, raw: object) -> ToolQuery | DraftDecision:

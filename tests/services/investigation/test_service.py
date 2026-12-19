@@ -10,6 +10,7 @@ import pytest
 
 from incident_investigator.bootstrap import open_jobs
 from incident_investigator.http.chat import ChatModel
+from incident_investigator.schemas.alert import SearchWindow
 from incident_investigator.schemas.enums import Action, JobStatus, StepName
 from incident_investigator.services.investigation.context import Context
 from incident_investigator.services.investigation.service import InvestigationService
@@ -47,7 +48,7 @@ def test_unconfirmed_configuration(tmp_path: Path, snapshots: Path, bad_config: 
         job_id = jobs.submit('backend', 'key', PAYMENT)
         jobs.prepare_next()
 
-        def read(window: dict[str, str], action: Action, args: dict[str, Any]) -> dict[str, Any]:
+        def read(window: SearchWindow, action: Action, args: dict[str, Any]) -> dict[str, Any]:
             """Параллельная запись при чтении доказывает, что воркер отпустил блокировку."""
             if action == Action.CONFIG:
                 jobs.submit('media', 'upload', UPLOAD)

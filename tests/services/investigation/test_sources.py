@@ -1,19 +1,24 @@
 """Доступ к локальному снимку ограничен окном, сервисом и параметрами запроса."""
 
+from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
+from incident_investigator.schemas.alert import SearchWindow
 from incident_investigator.schemas.enums import Action
 from incident_investigator.services.investigation.context import InvestigationError
 from incident_investigator.services.investigation.sources import read_source
 
-WINDOW = {
-    'dataset': 'payments-v1',
-    'service': 'payment-service',
-    'from': '2026-12-01T02:59Z',
-    'to': '2026-12-01T03:14Z',
-}
+WINDOW = SearchWindow.from_record(
+    {
+        'dataset': 'payments-v1',
+        'service': 'payment-service',
+        'from': '2026-12-01T02:59Z',
+        'to': '2026-12-01T03:14Z',
+    }
+)
 
 
 def test_search_logs(snapshots: Path) -> None:
@@ -27,8 +32,10 @@ def test_search_logs(snapshots: Path) -> None:
     assert 'ERROR app.api' in sample['entry'] and 'QueuePool' in sample['entry']
     assert 'uvicorn.access' not in sample['entry']
 
-    assert not read_source(snapshots, WINDOW | {'service': 'other'}, Action.LOGS, args)
-    assert not read_source(snapshots, WINDOW | {'to': '2026-12-01T03:12Z'}, Action.LOGS, args)
+    assert not read_source(snapshots, replace(WINDOW, service='other'), Action.LOGS, args)
+    assert not read_source(
+        snapshots, replace(WINDOW, end=datetime.fromisoformat('2026-12-01T03:12Z')), Action.LOGS, args
+    )
 
     # Переподключение к Redis произошло раньше. Узкий поиск не должен его вернуть.
     assert not read_source(snapshots, WINDOW, Action.LOGS, {'minutes': 1, 'limit': 1, 'contains': 'redis'})
@@ -50,15 +57,17 @@ def test_deployment_scope(snapshots: Path) -> None:
     """Из смешанного журнала выдаётся только релиз сервиса в интервале расследования."""
     data = read_source(snapshots, WINDOW, Action.DEPLOYMENTS, {})
     assert [row['service'] for row in data['releases']] == ['payment-service']
-    assert not read_source(snapshots, WINDOW | {'to': '2026-12-01T03:11Z'}, Action.DEPLOYMENTS, {})
+    assert not read_source(
+        snapshots, replace(WINDOW, end=datetime.fromisoformat('2026-12-01T03:11Z')), Action.DEPLOYMENTS, {}
+    )
 
 
 def test_paths_cannot_escape_dataset(tmp_path: Path) -> None:
     """Ни идентификатор набора, ни ссылка внутри него не должны вести за его границы."""
     with pytest.raises(InvestigationError):
-        read_source(tmp_path, WINDOW | {'dataset': '../other'}, Action.LIST_METRICS, {})
+        read_source(tmp_path, replace(WINDOW, dataset='../other'), Action.LIST_METRICS, {})
 
-    root = tmp_path / WINDOW['dataset']
+    root = tmp_path / WINDOW.dataset
     root.mkdir()
     (root / 'metrics.json').symlink_to(tmp_path / 'other')
 
@@ -72,5 +81,7 @@ def test_configuration_is_scoped_to_release(snapshots: Path) -> None:
     pair = {'before': release['previous_revision'], 'after': release['revision']}
 
     assert 'DB_POOL_SIZE' in read_source(snapshots, WINDOW, Action.CONFIG, pair)['diff']
-    assert not read_source(snapshots, WINDOW | {'to': '2026-12-01T03:11Z'}, Action.CONFIG, pair)
-    assert not read_source(snapshots, WINDOW | {'service': 'upload-service'}, Action.CONFIG, pair)
+    assert not read_source(
+        snapshots, replace(WINDOW, end=datetime.fromisoformat('2026-12-01T03:11Z')), Action.CONFIG, pair
+    )
+    assert not read_source(snapshots, replace(WINDOW, service='upload-service'), Action.CONFIG, pair)

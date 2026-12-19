@@ -7,6 +7,7 @@ from difflib import unified_diff
 from pathlib import Path
 from typing import Any
 
+from incident_investigator.schemas.alert import SearchWindow
 from incident_investigator.schemas.enums import Action, DeploymentStatus
 
 from .context import REVISION, InvestigationError
@@ -144,9 +145,9 @@ def _config(
     return {'diff': ''.join(diff)}
 
 
-def read_source(root: Path, window: dict[str, str], action: Action, args: dict[str, Any]) -> dict[str, Any]:
+def read_source(root: Path, window: SearchWindow, action: Action, args: dict[str, Any]) -> dict[str, Any]:
     """Выполнить один проверенный запрос. Если источник недоступен, вернуть пустой ответ."""
-    dataset, service = window['dataset'], window['service']
+    dataset, service = window.dataset, window.service
     if not IDENTIFIER.fullmatch(dataset) or not IDENTIFIER.fullmatch(service):
         raise InvestigationError('Invalid dataset or service')
 
@@ -155,7 +156,7 @@ def read_source(root: Path, window: dict[str, str], action: Action, args: dict[s
         if not directory.is_relative_to(root.resolve()) or (root / dataset).is_symlink():
             raise InvestigationError('Invalid dataset path')
 
-        start, end = datetime.fromisoformat(window['from']), datetime.fromisoformat(window['to'])
+        start, end = window.start, window.end
 
         if action == Action.LOGS:
             data = _logs(directory, service, start, end, args)
