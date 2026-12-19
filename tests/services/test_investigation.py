@@ -9,11 +9,11 @@ import httpx
 import pytest
 
 from incident_investigator.bootstrap import open_jobs
-from incident_investigator.enums import Action, JobStatus, StepName
 from incident_investigator.investigation.context import Context
 from incident_investigator.investigation.models import ChatModel
 from incident_investigator.investigation.simulator import Simulator
 from incident_investigator.investigation.sources import read_source
+from incident_investigator.schemas.enums import Action, JobStatus, StepName
 from incident_investigator.services.investigation import InvestigationService
 
 PAYMENT = json.loads(Path('scenarios/payment.json').read_text())

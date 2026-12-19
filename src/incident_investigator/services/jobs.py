@@ -13,9 +13,9 @@ from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.event import Event
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
-from incident_investigator.enums import JobStatus, StepName, StepStatus
 from incident_investigator.investigation import LOOKBACK_MINUTES
-from incident_investigator.notice import COMPONENTS
+from incident_investigator.schemas.enums import JobStatus, StepName, StepStatus
+from incident_investigator.services.notices import COMPONENTS
 
 MAX_ALERT_BYTES = 4096
 DEFAULT_TIMEOUT_SECONDS = 15 * 60

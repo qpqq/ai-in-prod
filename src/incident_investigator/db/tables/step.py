@@ -3,7 +3,7 @@
 from sqlalchemy import JSON, ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column
 
-from incident_investigator.enums import StepName, StepStatus
+from incident_investigator.schemas.enums import StepName, StepStatus
 
 from . import Base, enum_type
 

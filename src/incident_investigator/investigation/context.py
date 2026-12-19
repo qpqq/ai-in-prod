@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Protocol, TypedDict
 
-from incident_investigator.enums import Action, DeploymentStatus, LogLevel, ModelMode
+from incident_investigator.schemas.enums import Action, DeploymentStatus, LogLevel, ModelMode
 
 from . import LOOKBACK_MINUTES
 

@@ -7,7 +7,7 @@ from difflib import unified_diff
 from pathlib import Path
 from typing import Any
 
-from incident_investigator.enums import Action, DeploymentStatus
+from incident_investigator.schemas.enums import Action, DeploymentStatus
 
 from .context import REVISION, InvestigationError
 

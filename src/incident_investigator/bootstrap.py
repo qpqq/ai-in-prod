@@ -14,12 +14,12 @@ from sqlalchemy.orm import sessionmaker
 from incident_investigator.db.sqlite import open_database, transaction
 from incident_investigator.db.tables import Base
 from incident_investigator.db.tables.incident import StatusPageBase
-from incident_investigator.enums import ModelMode
 from incident_investigator.http.client import DEFAULT_STATUS_PAGE_URL, STATUS_PAGE_TIMEOUT_SECONDS, StatusPageClient
 from incident_investigator.http.status_page import StatusPageServer
 from incident_investigator.investigation.models import DEFAULT_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS, ChatModel
 from incident_investigator.investigation.simulator import Simulator
 from incident_investigator.investigation.sources import read_source
+from incident_investigator.schemas.enums import ModelMode
 from incident_investigator.services.investigation import InvestigationService
 from incident_investigator.services.jobs import JobError, JobService
 from incident_investigator.services.status_page import StatusPageService

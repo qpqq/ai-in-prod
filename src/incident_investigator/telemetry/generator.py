@@ -7,7 +7,7 @@ from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
 
-from incident_investigator.enums import DeploymentStatus
+from incident_investigator.schemas.enums import DeploymentStatus
 
 DEFAULT_SEED = 42
 DEFAULT_OUTPUT = Path('scenarios/snapshots')

@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from incident_investigator.http.client import StatusPageClient
-from incident_investigator.notice import prepare_notice
+from incident_investigator.services.notices import prepare_notice
 from incident_investigator.services.publication import StatusPageError
 
 

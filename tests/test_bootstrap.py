@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from incident_investigator.bootstrap import open_investigation, open_jobs
-from incident_investigator.enums import ModelMode
 from incident_investigator.investigation.models import ChatModel
+from incident_investigator.schemas.enums import ModelMode
 from incident_investigator.services.jobs import JobError
 
 

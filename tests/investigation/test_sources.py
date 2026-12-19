@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from incident_investigator.enums import Action
 from incident_investigator.investigation.context import InvestigationError
 from incident_investigator.investigation.sources import read_source
+from incident_investigator.schemas.enums import Action
 
 WINDOW = {
     'dataset': 'payments-v1',

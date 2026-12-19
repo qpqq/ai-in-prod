@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from incident_investigator.enums import Action, LogLevel, ModelMode
+from incident_investigator.schemas.enums import Action, LogLevel, ModelMode
 
 from .context import Context, InvestigationError, ModelReply
 

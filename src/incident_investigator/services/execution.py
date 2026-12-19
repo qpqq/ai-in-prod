@@ -7,7 +7,7 @@ from incident_investigator.db.managers.step import StepManager
 from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
-from incident_investigator.enums import JobStatus, StepName, StepStatus
+from incident_investigator.schemas.enums import JobStatus, StepName, StepStatus
 
 from .jobs import JobError, JobService
 

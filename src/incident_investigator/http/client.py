@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 import httpx
 
-from incident_investigator.notice import Notice
+from incident_investigator.schemas.notice import Notice
 from incident_investigator.services.publication import StatusPageError
 
 from . import DEFAULT_PORT

@@ -5,7 +5,6 @@ import json
 import httpx
 import pytest
 
-from incident_investigator.enums import Action
 from incident_investigator.investigation.context import (
     MAX_READS,
     Context,
@@ -14,6 +13,7 @@ from incident_investigator.investigation.context import (
     validate_decision,
 )
 from incident_investigator.investigation.models import ChatModel
+from incident_investigator.schemas.enums import Action
 
 LOG: Observation = {
     'action': Action.LOGS,

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from incident_investigator.db.managers.incident import IncidentManager
 from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.incident import Incident
-from incident_investigator.notice import Notice
+from incident_investigator.schemas.notice import Notice
 
 
 class PublicationConflict(Exception):

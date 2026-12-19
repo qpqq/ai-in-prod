@@ -5,8 +5,8 @@ from collections.abc import Callable
 from incident_investigator.db.managers.event import EventManager
 from incident_investigator.db.managers.step import StepManager
 from incident_investigator.db.sqlite import transaction
-from incident_investigator.enums import StepName
-from incident_investigator.notice import Notice
+from incident_investigator.schemas.enums import StepName
+from incident_investigator.schemas.notice import Notice
 
 from .execution import finish, start
 from .jobs import JobError, JobService

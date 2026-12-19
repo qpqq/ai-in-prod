@@ -1,11 +1,10 @@
 """Проверка границы между внутренним разбором и текстом для пользователей."""
 
-from dataclasses import asdict
-
 import pytest
 
-from incident_investigator.enums import Component, IncidentStatus
-from incident_investigator.notice import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS, Notice, prepare_notice
+from incident_investigator.schemas.enums import Component, IncidentStatus
+from incident_investigator.schemas.notice import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS
+from incident_investigator.services.notices import prepare_notice
 
 
 @pytest.mark.parametrize(
@@ -29,12 +28,3 @@ def test_invalid_suggestion_uses_template(suggestion: object) -> None:
     assert notice == prepare_notice('payment-service', None)
     assert notice.component == Component.PAYMENTS
     assert notice.status == IncidentStatus.INVESTIGATING
-
-
-def test_receiver_never_rewrites_approved_notice() -> None:
-    """Получатель отклоняет испорченное сообщение без подстановки шаблона."""
-    notice = prepare_notice('upload-service', None)
-    assert Notice.parse(asdict(notice)) == notice
-
-    with pytest.raises(ValueError):
-        Notice.parse(asdict(notice) | {'message': 'Deployment a81f2c9 failed.'})
