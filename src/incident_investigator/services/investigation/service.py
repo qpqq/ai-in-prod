@@ -20,7 +20,6 @@ from .context import (
     InvestigationError,
     Model,
     Observation,
-    validate_decision,
 )
 
 type Reader = Callable[[dict[str, str], Action, dict[str, Any]], dict[str, Any]]
@@ -93,7 +92,7 @@ class InvestigationService:
     def _execute(self, work: Work) -> dict[str, object]:
         """Выполнить один внешний вызов без открытой сессии SQLite."""
         if work.attempt.name == StepName.READ:
-            query = validate_decision(work.query, work.context)
+            query = work.context.validate_decision(work.query)
             action, args = query['action'], query['arguments']
             data = self.read(work.context.window, action, args)
 
@@ -105,7 +104,7 @@ class InvestigationService:
             raise InvestigationError('Decision limit exceeded')
 
         reply = self.model.decide(work.context)
-        decision = validate_decision(reply.decision, work.context)
+        decision = work.context.validate_decision(reply.decision)
         result: dict[str, object] = {'mode': self.model.mode, 'model': self.model.name, 'action': decision['action']}
 
         # Расход сохраняем на шаге решения. Он не входит в черновик или следующий запрос.

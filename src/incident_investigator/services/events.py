@@ -14,51 +14,6 @@ from incident_investigator.schemas.enums import EventOutcome, EventType, JobStat
 from .jobs import JobError, JobService, event_result
 
 
-def _apply(job: Job, steps: StepManager, event: Event) -> EventOutcome:
-    """Проверить окно согласования перед изменением заявки."""
-    if job.status == JobStatus.TIMED_OUT:
-        return EventOutcome.EXPIRED
-
-    if job.status != JobStatus.WAITING_EVENT:
-        return EventOutcome.WRONG_STATE
-
-    # На самой границе срока согласование уже закрыто, даже если воркер остановлен.
-    if event.received_at >= job.deadline:
-        job.status = JobStatus.TIMED_OUT
-        return EventOutcome.EXPIRED
-
-    last = steps.latest(job.id)
-    if last is None or not last.result or 'draft' not in last.result:
-        raise JobError('Waiting job has no draft')
-
-    if last.result['approval_id'] != event.payload['approval_id']:
-        return EventOutcome.WRONG_APPROVAL
-
-    if event.type == EventType.REJECT:
-        job.status = JobStatus.REJECTED
-        return EventOutcome.ACCEPTED
-
-    # Нельзя одобрить публичный текст задним числом для старых черновиков без него.
-    if 'notice' not in last.result:
-        raise JobError('This draft predates public notices. Submit a new investigation')
-
-    # Ключ доставки создаётся один раз. Внешний сервис не получает даже номер согласования.
-    event.report = {
-        'job_id': job.id,
-        'tenant_id': job.tenant_id,
-        'alert': job.alert,
-        'approval_id': event.payload['approval_id'],
-        'event_id': event.id,
-        'draft': last.result['draft'],
-        'notice': last.result['notice'],
-        'publication_key': uuid4().hex,
-    }
-
-    steps.add(Step(job_id=job.id, name=StepName.PUBLISH, status=StepStatus.QUEUED, queued_at=event.received_at))
-    job.status = JobStatus.QUEUED
-    return EventOutcome.ACCEPTED
-
-
 class EventService:
     """Одно решение меняет состояние и создаёт не более одного шага публикации."""
 
@@ -103,8 +58,53 @@ class EventService:
                 raise JobError(f'Job {job_id} not found')
 
             event = Event(id=event_id, job_id=job_id, type=kind, payload=payload, received_at=self.jobs.clock())
-            event.outcome = _apply(job, StepManager(session), event)
+            event.outcome = self._apply(job, StepManager(session), event)
             event.status = job.status
             events.add(event)
 
             return event_result(event)
+
+    @staticmethod
+    def _apply(job: Job, steps: StepManager, event: Event) -> EventOutcome:
+        """Проверить окно согласования перед изменением заявки."""
+        if job.status == JobStatus.TIMED_OUT:
+            return EventOutcome.EXPIRED
+
+        if job.status != JobStatus.WAITING_EVENT:
+            return EventOutcome.WRONG_STATE
+
+        # На самой границе срока согласование уже закрыто, даже если воркер остановлен.
+        if event.received_at >= job.deadline:
+            job.status = JobStatus.TIMED_OUT
+            return EventOutcome.EXPIRED
+
+        last = steps.latest(job.id)
+        if last is None or not last.result or 'draft' not in last.result:
+            raise JobError('Waiting job has no draft')
+
+        if last.result['approval_id'] != event.payload['approval_id']:
+            return EventOutcome.WRONG_APPROVAL
+
+        if event.type == EventType.REJECT:
+            job.status = JobStatus.REJECTED
+            return EventOutcome.ACCEPTED
+
+        # Нельзя одобрить публичный текст задним числом для старых черновиков без него.
+        if 'notice' not in last.result:
+            raise JobError('This draft predates public notices. Submit a new investigation')
+
+        # Ключ доставки создаётся один раз. Внешний сервис не получает даже номер согласования.
+        event.report = {
+            'job_id': job.id,
+            'tenant_id': job.tenant_id,
+            'alert': job.alert,
+            'approval_id': event.payload['approval_id'],
+            'event_id': event.id,
+            'draft': last.result['draft'],
+            'notice': last.result['notice'],
+            'publication_key': uuid4().hex,
+        }
+
+        steps.add(Step(job_id=job.id, name=StepName.PUBLISH, status=StepStatus.QUEUED, queued_at=event.received_at))
+        job.status = JobStatus.QUEUED
+        return EventOutcome.ACCEPTED

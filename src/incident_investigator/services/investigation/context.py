@@ -86,6 +86,108 @@ class Context:
         """Ссылаться можно только на фактически полученные результаты."""
         return [item['id'] for item in self.reads if item['id'] is not None]
 
+    @staticmethod
+    def _log_filters(args: dict[str, Any]) -> dict[str, Any]:
+        """Привести поиск к единой форме, чтобы значения по умолчанию не скрывали повторы."""
+        if set(args) - {'level', 'contains', 'limit', 'minutes'}:
+            raise InvestigationError('Invalid log filters: unexpected field')
+
+        if 'level' in args and args['level'] not in list(LogLevel):
+            raise InvestigationError('Invalid log filters: unknown level')
+
+        query = args.get('contains', '')
+        if not isinstance(query, str) or len(query) > MAX_SEARCH_CHARS:
+            raise InvestigationError('Invalid log filters: expected a short substring')
+
+        # JSON true в Python сравнивается с единицей. Для числовых лимитов такой ввод недопустим.
+        limit = args.get('limit', MAX_LOG_SAMPLES)
+        if type(limit) is not int or not 1 <= limit <= MAX_LOG_SAMPLES:
+            raise InvestigationError('Invalid log filters: sample limit out of range')
+
+        minutes = args.get('minutes', LOOKBACK_MINUTES)
+        if type(minutes) is not int or not 1 <= minutes <= LOOKBACK_MINUTES:
+            raise InvestigationError('Invalid log filters: window out of range')
+
+        return {**args, 'contains': query.casefold(), 'limit': limit, 'minutes': minutes}
+
+    @staticmethod
+    def _metric_filters(args: dict[str, Any]) -> dict[str, list[str]]:
+        """Проверить размер выборки и имена рядов до обращения к матрице."""
+        names = args.get('names')
+        if set(args) != {'names'} or not isinstance(names, list) or not 1 <= len(names) <= MAX_SERIES:
+            raise InvestigationError('Invalid metric selection')
+
+        if not all(isinstance(name, str) and METRIC_NAME.fullmatch(name) for name in names):
+            raise InvestigationError('Invalid metric names')
+
+        # Инструмент выбирает множество рядов. Перестановка имён не меняет результат.
+        if len(set(names)) != len(names):
+            raise InvestigationError('Duplicate metric names')
+
+        return {'names': sorted(names)}
+
+    def _arguments(self, action: Action, args: object) -> dict[str, Any]:
+        """Разрешить только параметры выбранного инструмента."""
+        if not isinstance(args, dict):
+            raise InvestigationError('Expected an arguments object')
+
+        if action == Action.LOGS:
+            return self._log_filters(args)
+
+        if action == Action.METRICS:
+            return self._metric_filters(args)
+
+        if action == Action.CONFIG:
+            if args not in self.pending_diffs:
+                raise InvestigationError('Expected revisions from one observed release')
+        elif args:
+            raise InvestigationError('Unexpected tool arguments')
+
+        return args
+
+    def _validate_draft(self, raw: dict[str, Any]) -> dict[str, Any]:
+        """Проверить текст отчёта и ссылки на непустые ответы инструментов."""
+        fields = ('hypothesis', 'limitations', 'next_check')
+        if set(raw) - {'notice'} != {'action', 'sources', *fields}:
+            raise InvestigationError('Invalid draft fields')
+
+        for key in fields:
+            value = raw[key]
+            if not isinstance(value, str) or not value.strip() or len(value) > MAX_FIELD_CHARS:
+                raise InvestigationError(f'Invalid draft field: {key}')
+
+        # Номера S1, S2 и далее имеют смысл только внутри текущего расследования.
+        sources = raw['sources']
+        if not isinstance(sources, list) or not all(isinstance(item, str) and item in self.sources for item in sources):
+            raise InvestigationError('Draft cites an unread source')
+        if len(set(sources)) != len(sources) or (self.sources and not sources):
+            raise InvestigationError('Expected distinct citations for the draft')
+
+        if not sources:
+            # При пустом наборе данных не выдаём предположение за результат диагностики.
+            return {**raw, 'hypothesis': 'Insufficient evidence'}
+
+        return dict(raw)
+
+    def validate_decision(self, raw: object) -> dict[str, Any]:
+        """Проверить ответ модели перед записью следующего шага."""
+        if not isinstance(raw, dict) or raw.get('action') not in self.allowed:
+            raise InvestigationError('Action is unknown or unavailable')
+
+        action = Action(raw['action'])
+        if action == Action.DRAFT:
+            return self._validate_draft(raw)
+
+        if set(raw) - {'action', 'arguments'}:
+            raise InvestigationError('Unexpected tool fields')
+
+        # Сравниваем запросы после нормализации, включая неявные значения параметров.
+        args = self._arguments(action, raw.get('arguments', {}))
+        if any(item['action'] == action and item['arguments'] == args for item in self.reads):
+            raise InvestigationError('Repeated query')
+
+        return {'action': action, 'arguments': args}
+
 
 @dataclass(frozen=True)
 class ModelReply:
@@ -104,108 +206,3 @@ class Model(Protocol):
     def decide(self, context: Context) -> ModelReply:
         """Предложить одно действие или вернуть черновик с источниками."""
         ...
-
-
-def _log_filters(args: dict[str, Any]) -> dict[str, Any]:
-    """Привести поиск к единой форме, чтобы значения по умолчанию не скрывали повторы."""
-    if set(args) - {'level', 'contains', 'limit', 'minutes'}:
-        raise InvestigationError('Invalid log filters: unexpected field')
-
-    if 'level' in args and args['level'] not in list(LogLevel):
-        raise InvestigationError('Invalid log filters: unknown level')
-
-    query = args.get('contains', '')
-    if not isinstance(query, str) or len(query) > MAX_SEARCH_CHARS:
-        raise InvestigationError('Invalid log filters: expected a short substring')
-
-    # JSON true в Python сравнивается с единицей. Для числовых лимитов такой ввод недопустим.
-    limit = args.get('limit', MAX_LOG_SAMPLES)
-    if type(limit) is not int or not 1 <= limit <= MAX_LOG_SAMPLES:
-        raise InvestigationError('Invalid log filters: sample limit out of range')
-
-    minutes = args.get('minutes', LOOKBACK_MINUTES)
-    if type(minutes) is not int or not 1 <= minutes <= LOOKBACK_MINUTES:
-        raise InvestigationError('Invalid log filters: window out of range')
-
-    return {**args, 'contains': query.casefold(), 'limit': limit, 'minutes': minutes}
-
-
-def _metric_filters(args: dict[str, Any]) -> dict[str, list[str]]:
-    """Проверить размер выборки и имена рядов до обращения к матрице."""
-    names = args.get('names')
-    if set(args) != {'names'} or not isinstance(names, list) or not 1 <= len(names) <= MAX_SERIES:
-        raise InvestigationError('Invalid metric selection')
-
-    if not all(isinstance(name, str) and METRIC_NAME.fullmatch(name) for name in names):
-        raise InvestigationError('Invalid metric names')
-
-    # Инструмент выбирает множество рядов. Перестановка имён не меняет результат.
-    if len(set(names)) != len(names):
-        raise InvestigationError('Duplicate metric names')
-
-    return {'names': sorted(names)}
-
-
-def _arguments(action: Action, args: object, context: Context) -> dict[str, Any]:
-    """Разрешить только параметры выбранного инструмента."""
-    if not isinstance(args, dict):
-        raise InvestigationError('Expected an arguments object')
-
-    if action == Action.LOGS:
-        return _log_filters(args)
-
-    if action == Action.METRICS:
-        return _metric_filters(args)
-
-    if action == Action.CONFIG:
-        if args not in context.pending_diffs:
-            raise InvestigationError('Expected revisions from one observed release')
-    elif args:
-        raise InvestigationError('Unexpected tool arguments')
-
-    return args
-
-
-def _validate_draft(raw: dict[str, Any], context: Context) -> dict[str, Any]:
-    """Проверить текст отчёта и ссылки на непустые ответы инструментов."""
-    fields = ('hypothesis', 'limitations', 'next_check')
-    if set(raw) - {'notice'} != {'action', 'sources', *fields}:
-        raise InvestigationError('Invalid draft fields')
-
-    for key in fields:
-        value = raw[key]
-        if not isinstance(value, str) or not value.strip() or len(value) > MAX_FIELD_CHARS:
-            raise InvestigationError(f'Invalid draft field: {key}')
-
-    # Номера S1, S2 и далее имеют смысл только внутри текущего расследования.
-    sources = raw['sources']
-    if not isinstance(sources, list) or not all(isinstance(item, str) and item in context.sources for item in sources):
-        raise InvestigationError('Draft cites an unread source')
-    if len(set(sources)) != len(sources) or (context.sources and not sources):
-        raise InvestigationError('Expected distinct citations for the draft')
-
-    if not sources:
-        # При пустом наборе данных не выдаём предположение за результат диагностики.
-        return {**raw, 'hypothesis': 'Insufficient evidence'}
-
-    return dict(raw)
-
-
-def validate_decision(raw: object, context: Context) -> dict[str, Any]:
-    """Проверить ответ модели перед записью следующего шага."""
-    if not isinstance(raw, dict) or raw.get('action') not in context.allowed:
-        raise InvestigationError('Action is unknown or unavailable')
-
-    action = Action(raw['action'])
-    if action == Action.DRAFT:
-        return _validate_draft(raw, context)
-
-    if set(raw) - {'action', 'arguments'}:
-        raise InvestigationError('Unexpected tool fields')
-
-    # Сравниваем запросы после нормализации, включая неявные значения параметров.
-    args = _arguments(action, raw.get('arguments', {}), context)
-    if any(item['action'] == action and item['arguments'] == args for item in context.reads):
-        raise InvestigationError('Repeated query')
-
-    return {'action': action, 'arguments': args}

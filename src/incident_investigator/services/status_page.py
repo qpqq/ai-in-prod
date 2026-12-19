@@ -15,11 +15,6 @@ class PublicationConflict(Exception):
     """Ключ доставки уже закреплён за другим сообщением."""
 
 
-def _notice(row: Incident) -> Notice:
-    """Выделить только поля публичного сообщения, исключая ключ доставки."""
-    return Notice(row.component, row.status, row.title, row.message)
-
-
 class StatusPageService:
     """Получатель не имеет доступа к заявкам, решениям и очереди воркера."""
 
@@ -39,7 +34,7 @@ class StatusPageService:
             existing = incidents.by_key(key)
 
             if existing is not None:
-                if _notice(existing) != notice:
+                if self._notice(existing) != notice:
                     raise PublicationConflict('Key belongs to another incident')
                 return existing.id, False
 
@@ -50,8 +45,13 @@ class StatusPageService:
         """Вернуть сообщения с присвоенными номерами и временем регистрации."""
         with transaction(self.sessions) as session:
             items = [
-                {'incident_id': row.id, 'created_at': row.created_at, **asdict(_notice(row))}
+                {'incident_id': row.id, 'created_at': row.created_at, **asdict(self._notice(row))}
                 for row in IncidentManager(session).all()
             ]
 
         return {'count': len(items), 'incidents': items}
+
+    @staticmethod
+    def _notice(row: Incident) -> Notice:
+        """Выделить только поля публичного сообщения, исключая ключ доставки."""
+        return Notice(row.component, row.status, row.title, row.message)

@@ -11,7 +11,6 @@ from incident_investigator.services.investigation.context import (
     Context,
     InvestigationError,
     Observation,
-    validate_decision,
 )
 
 LOG: Observation = {
@@ -48,7 +47,7 @@ def test_http_request_uses_only_read_evidence() -> None:
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         model = ChatModel(client, 'https://example.invalid/chat/completions', 'fixture')
-        assert validate_decision(model.decide(context).decision, context) == {
+        assert context.validate_decision(model.decide(context).decision) == {
             'action': Action.METRICS,
             'arguments': {'names': ['db_pool_size']},
         }

@@ -52,21 +52,6 @@ Separate observations from hypotheses. A deployment has a start and a finish. Av
 Missing evidence is not proof. If evidence is insufficient, say so. If no data was found use sources: []."""
 
 
-def _token_counts(usage: object) -> dict[str, int] | None:
-    """В журнал попадают только числовые счётчики фактического вызова."""
-    if not isinstance(usage, dict):
-        return None
-
-    # Сервер может добавлять произвольные поля или не возвращать статистику вовсе.
-    counts = {}
-    for key in ('prompt_tokens', 'completion_tokens'):
-        value = usage.get(key)
-        if type(value) is int and value >= 0:
-            counts[key] = value
-
-    return counts or None
-
-
 class ChatModel:
     """Клиент HTTP API с форматом Chat Completions. Транспорт задаёт вызывающий код."""
 
@@ -133,7 +118,7 @@ class ChatModel:
                 raise InvestigationError('Model reached the output token limit')
 
             decision = json.loads(choice['message']['content'])
-            return ModelReply(decision, _token_counts(payload.get('usage')))
+            return ModelReply(decision, self._token_counts(payload.get('usage')))
 
         except httpx.HTTPStatusError as exc:
             raise InvestigationError(f'Model HTTP status {exc.response.status_code}') from None
@@ -143,3 +128,18 @@ class ChatModel:
             raise InvestigationError('Model request failed') from None
         except ValueError, KeyError, TypeError, IndexError, AttributeError:
             raise InvestigationError('Invalid model response') from None
+
+    @staticmethod
+    def _token_counts(usage: object) -> dict[str, int] | None:
+        """В журнал попадают только числовые счётчики фактического вызова."""
+        if not isinstance(usage, dict):
+            return None
+
+        # Сервер может добавлять произвольные поля или не возвращать статистику вовсе.
+        counts = {}
+        for key in ('prompt_tokens', 'completion_tokens'):
+            value = usage.get(key)
+            if type(value) is int and value >= 0:
+                counts[key] = value
+
+        return counts or None
