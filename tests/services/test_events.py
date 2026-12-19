@@ -12,12 +12,12 @@ import pytest
 from incident_investigator.bootstrap import open_jobs
 from incident_investigator.db.managers.event import EventManager
 from incident_investigator.db.tables.event import Event
-from incident_investigator.investigation.simulator import Simulator
-from incident_investigator.investigation.sources import read_source
 from incident_investigator.schemas.enums import EventOutcome, EventType, JobStatus
 from incident_investigator.schemas.notice import Notice
 from incident_investigator.services.events import EventService
-from incident_investigator.services.investigation import InvestigationService
+from incident_investigator.services.investigation.service import InvestigationService
+from incident_investigator.services.investigation.simulator import Simulator
+from incident_investigator.services.investigation.sources import read_source
 from incident_investigator.services.jobs import JobError, JobService
 from incident_investigator.services.publication import PublicationService, StatusPageError
 

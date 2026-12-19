@@ -3,7 +3,7 @@
 import time
 from collections.abc import Callable
 
-from incident_investigator.services.investigation import InvestigationService
+from incident_investigator.services.investigation.service import InvestigationService
 from incident_investigator.services.jobs import JobService
 from incident_investigator.services.publication import PublicationService
 

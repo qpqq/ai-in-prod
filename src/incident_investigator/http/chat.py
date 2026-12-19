@@ -6,9 +6,16 @@ import httpx
 
 from incident_investigator.schemas.enums import Action, LogLevel, ModelMode
 from incident_investigator.schemas.notice import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS
-
-from . import LOOKBACK_MINUTES
-from .context import MAX_FIELD_CHARS, MAX_LOG_SAMPLES, MAX_READS, MAX_SERIES, Context, InvestigationError, ModelReply
+from incident_investigator.services.investigation import LOOKBACK_MINUTES
+from incident_investigator.services.investigation.context import (
+    MAX_FIELD_CHARS,
+    MAX_LOG_SAMPLES,
+    MAX_READS,
+    MAX_SERIES,
+    Context,
+    InvestigationError,
+    ModelReply,
+)
 
 MAX_PROMPT_BYTES = 24_000
 MAX_RESPONSE_BYTES = 32_768
