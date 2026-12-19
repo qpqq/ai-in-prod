@@ -61,7 +61,7 @@ def test_deadline_includes_queue_time(tmp_path: Path) -> None:
         assert result['status'] is JobStatus.TIMED_OUT
         assert result['attempts'] == 0
         assert worker.prepare_next() is None
-        assert jobs.status(job_id)['status'] is JobStatus.TIMED_OUT
+        assert jobs.status(job_id).status is JobStatus.TIMED_OUT
         with app.sessions() as session:
             assert session.scalar(select(func.count()).select_from(Step)) == 1
 
@@ -109,4 +109,4 @@ def test_step_and_job_states_are_independent(tmp_path: Path) -> None:
             assert prepare.status is StepStatus.SUCCEEDED
             assert investigate.name is StepName.INVESTIGATE
             assert investigate.status is StepStatus.QUEUED
-        assert jobs.status(job_id)['status'] is JobStatus.QUEUED
+        assert jobs.status(job_id).status is JobStatus.QUEUED

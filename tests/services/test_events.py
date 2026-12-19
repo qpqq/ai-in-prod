@@ -13,6 +13,7 @@ from incident_investigator.bootstrap import open_jobs
 from incident_investigator.db.managers.event import EventManager
 from incident_investigator.db.tables.event import Event
 from incident_investigator.schemas.enums import EventOutcome, EventType, JobStatus
+from incident_investigator.schemas.jobs import EventReceipt
 from incident_investigator.schemas.notice import Notice
 from incident_investigator.services.events import EventService
 from incident_investigator.services.investigation.service import InvestigationService
@@ -32,9 +33,9 @@ def _draft(jobs: JobService, snapshots: Path, job_id: int) -> str:
         pass
 
     status = jobs.status(job_id)
-    assert status['status'] == JobStatus.WAITING_EVENT
-    assert isinstance(status['approval_id'], str)
-    return status['approval_id']
+    assert status.status == JobStatus.WAITING_EVENT
+    assert isinstance(status.approval_id, str)
+    return status.approval_id
 
 
 @pytest.fixture
@@ -53,17 +54,17 @@ def test_early_and_wrong_approval(tmp_path: Path, snapshots: Path) -> None:
         events = EventService(jobs)
 
         early = events.submit(job_id, 'early', EventType.APPROVE, 'unknown')
-        assert early['outcome'] == EventOutcome.WRONG_STATE
+        assert early.outcome == EventOutcome.WRONG_STATE
         approval = _draft(jobs, snapshots, job_id)
 
         assert events.submit(job_id, 'early', EventType.APPROVE, 'unknown') == early
-        assert events.submit(job_id, 'wrong', EventType.APPROVE, 'other')['outcome'] == EventOutcome.WRONG_APPROVAL
+        assert events.submit(job_id, 'wrong', EventType.APPROVE, 'other').outcome == EventOutcome.WRONG_APPROVAL
 
         with pytest.raises(JobError, match='different parameters'):
             events.submit(job_id, 'early', EventType.APPROVE, approval)
 
-        assert jobs.status(job_id)['status'] == JobStatus.WAITING_EVENT
-        assert events.submit(job_id, 'new', EventType.APPROVE, approval)['outcome'] == EventOutcome.ACCEPTED
+        assert jobs.status(job_id).status == JobStatus.WAITING_EVENT
+        assert events.submit(job_id, 'new', EventType.APPROVE, approval).outcome == EventOutcome.ACCEPTED
 
 
 def test_rejection_survives_restart(tmp_path: Path, waiting: str) -> None:
@@ -75,20 +76,20 @@ def test_rejection_survives_restart(tmp_path: Path, waiting: str) -> None:
             events.submit(1, 'reject', EventType.REJECT, waiting, reason=' ')
 
         rejection = events.submit(1, 'reject', EventType.REJECT, waiting, reason='Missing evidence')
-        assert rejection['status'] == JobStatus.REJECTED
+        assert rejection.status == JobStatus.REJECTED
 
     with open_jobs(tmp_path) as jobs:
         events = EventService(jobs)
         assert events.submit(1, 'reject', EventType.REJECT, waiting, reason='Missing evidence') == rejection
 
         late = events.submit(1, 'late', EventType.APPROVE, waiting)
-        assert late['outcome'] == EventOutcome.WRONG_STATE
+        assert late.outcome == EventOutcome.WRONG_STATE
 
         status = jobs.status(1)
-        assert status['events'] == [rejection, late]
-        assert status['final_report'] is None
-        assert status['incident_id'] is None
-        assert status['status'] == JobStatus.REJECTED
+        assert status.events == [rejection, late]
+        assert status.final_report is None
+        assert status.incident_id is None
+        assert status.status == JobStatus.REJECTED
 
 
 @pytest.mark.parametrize('timer_first', [True, False])
@@ -100,12 +101,12 @@ def test_deadline_wins(tmp_path: Path, waiting: str, timer_first: bool) -> None:
             assert jobs.expire_waiter() is not None
 
         event = EventService(jobs).submit(1, 'decision', EventType.APPROVE, waiting)
-        assert event['outcome'] == EventOutcome.EXPIRED
+        assert event.outcome == EventOutcome.EXPIRED
         assert jobs.expire_waiter() is None
 
         status = jobs.status(1)
-        assert status['status'] == JobStatus.TIMED_OUT
-        assert status['final_report'] is None
+        assert status.status == JobStatus.TIMED_OUT
+        assert status.final_report is None
 
 
 def test_decision_is_atomic(tmp_path: Path, waiting: str, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -130,7 +131,7 @@ def test_concurrent_decisions(tmp_path: Path, waiting: str) -> None:
     """Два независимых соединения одновременно пытаются принять противоположные решения."""
     ready = Barrier(2, timeout=10)
 
-    def send(kind: EventType) -> dict[str, object]:
+    def send(kind: EventType) -> EventReceipt:
         """Открыть свою сессию и дождаться второго отправителя."""
         with open_jobs(tmp_path) as jobs:
             jobs.clock = lambda: 104.0
@@ -141,13 +142,13 @@ def test_concurrent_decisions(tmp_path: Path, waiting: str) -> None:
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(send, EventType))
 
-    assert {event['outcome'] for event in results} == {EventOutcome.ACCEPTED, EventOutcome.WRONG_STATE}
-    winner = next(event for event in results if event['outcome'] == EventOutcome.ACCEPTED)
+    assert {event.outcome for event in results} == {EventOutcome.ACCEPTED, EventOutcome.WRONG_STATE}
+    winner = next(event for event in results if event.outcome == EventOutcome.ACCEPTED)
 
     with open_jobs(tmp_path) as jobs:
         status = jobs.status(1)
-        assert status['status'] == winner['status']
-        assert (status['final_report'] is not None) == (winner['type'] == EventType.APPROVE)
+        assert status.status == winner.status
+        assert (status.final_report is not None) == (winner.type == EventType.APPROVE)
 
 
 def test_unconfirmed_publication(tmp_path: Path, waiting: str) -> None:
@@ -155,7 +156,7 @@ def test_unconfirmed_publication(tmp_path: Path, waiting: str) -> None:
     with open_jobs(tmp_path) as jobs:
         jobs.clock = lambda: 101.0
         EventService(jobs).submit(1, 'approved', EventType.APPROVE, waiting)
-        approved = jobs.status(1)['final_report']
+        approved = jobs.status(1).final_report
 
         def fail(_key: str, notice: Notice) -> int:
             """Параллельная запись подтверждает, что отправитель не держит SQLite."""
@@ -168,8 +169,8 @@ def test_unconfirmed_publication(tmp_path: Path, waiting: str) -> None:
         assert result and result['status'] == JobStatus.FAILED
 
         status = jobs.status(1)
-        assert status['final_report'] == approved
-        assert status['incident_id'] is None
+        assert status.final_report == approved
+        assert status.incident_id is None
 
 
 def test_expired_publication(tmp_path: Path, waiting: str) -> None:
@@ -203,5 +204,5 @@ def test_late_publication_receipt(tmp_path: Path, waiting: str) -> None:
         assert result and result['status'] == JobStatus.TIMED_OUT
 
         status = jobs.status(1)
-        assert status['status'] == JobStatus.TIMED_OUT
-        assert status['incident_id'] == 17
+        assert status.status == JobStatus.TIMED_OUT
+        assert status.incident_id == 17

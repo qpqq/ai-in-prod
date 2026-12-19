@@ -10,8 +10,10 @@ from incident_investigator.db.tables.event import Event
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.schemas.enums import EventOutcome, EventType, JobStatus, StepName, StepStatus
+from incident_investigator.schemas.jobs import EventReceipt
 
-from .jobs import JobError, JobService, event_result
+from .jobs import JobError, JobService
+from .receipts import event_receipt
 
 
 class EventService:
@@ -29,7 +31,7 @@ class EventService:
         approval_id: str,
         *,
         reason: str | None = None,
-    ) -> dict[str, object]:
+    ) -> EventReceipt:
         """Принять решение либо вернуть сохранённый результат его первой доставки."""
         event_id, approval_id = event_id.strip(), approval_id.strip()
         if not event_id or not approval_id:
@@ -51,7 +53,7 @@ class EventService:
             if previous is not None:
                 if previous.job_id != job_id or previous.type != kind or previous.payload != payload:
                     raise JobError('Event ID already used with different parameters')
-                return event_result(previous)
+                return event_receipt(previous)
 
             job = JobManager(session).get(job_id)
             if job is None:
@@ -62,7 +64,7 @@ class EventService:
             event.status = job.status
             events.add(event)
 
-            return event_result(event)
+            return event_receipt(event)
 
     @staticmethod
     def _apply(job: Job, steps: StepManager, event: Event) -> EventOutcome:

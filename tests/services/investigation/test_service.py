@@ -1,6 +1,7 @@
 """Последовательность решений и изоляция данных отдельных расследований."""
 
 import json
+from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -33,12 +34,12 @@ def test_disk_failure_needs_only_two_reads(tmp_path: Path, snapshots: Path) -> N
         assert investigation.run_next() is None
 
         status = jobs.status(job_id)
-        assert status['status'] is JobStatus.WAITING_EVENT
+        assert status.status is JobStatus.WAITING_EVENT
 
-        draft = status['draft']
-        assert isinstance(draft, dict)
-        assert draft['sources'] == ['S1', 'S2']
-        assert 'free space' in draft['hypothesis']
+        draft = status.draft
+        assert draft is not None
+        assert draft.sources == ['S1', 'S2']
+        assert 'free space' in draft.hypothesis
 
 
 @pytest.mark.parametrize('bad_config', [{}, {'diff': '-  DB_POOL_SIZE: "100"\n+  DB_POOL_SIZE: "80"'}])
@@ -59,11 +60,11 @@ def test_unconfirmed_configuration(tmp_path: Path, snapshots: Path, bad_config: 
         for _ in range(13):
             assert investigation.run_next() is not None
 
-        draft = jobs.status(job_id)['draft']
-        assert isinstance(draft, dict)
-        assert draft['sources'] == ['S1', 'S2', 'S3', 'S4', 'S5'] + (['S6'] if bad_config else [])
-        assert 'unknown' in draft['limitations']
-        assert 'change' not in draft['hypothesis']
+        draft = jobs.status(job_id).draft
+        assert draft is not None
+        assert draft.sources == ['S1', 'S2', 'S3', 'S4', 'S5'] + (['S6'] if bad_config else [])
+        assert 'unknown' in draft.limitations
+        assert 'change' not in draft.hypothesis
         assert jobs.prepare_next() is not None
 
 
@@ -81,7 +82,7 @@ def test_late_response_cannot_create_a_new_step(tmp_path: Path, snapshots: Path)
         result = investigation.run_next()
 
         assert result and result['status'] is JobStatus.TIMED_OUT
-        assert jobs.status(job_id)['approval_id'] is None
+        assert jobs.status(job_id).approval_id is None
         assert investigation.run_next() is None
 
 
@@ -103,7 +104,7 @@ def test_invalid_action_fails_without_reading_files(tmp_path: Path, snapshots: P
         result = investigation.run_next()
 
         assert result and result['step'] == StepName.INVESTIGATE
-        assert jobs.status(job_id)['status'] is JobStatus.FAILED
+        assert jobs.status(job_id).status is JobStatus.FAILED
         assert investigation.run_next() is None
 
 
@@ -146,13 +147,14 @@ def test_http_usage_is_persisted_separately(tmp_path: Path, snapshots: Path) -> 
             assert investigation.run_next()
 
         status = jobs.status(job_id)
-        assert status['status'] is JobStatus.WAITING_EVENT
-        assert isinstance(status['steps'], list)
-        decisions = [step['result'] for step in status['steps'] if step['name'] == StepName.INVESTIGATE]
+        assert status.status is JobStatus.WAITING_EVENT
+        decisions = [step.result for step in status.steps if step.name == StepName.INVESTIGATE and step.result]
         assert [item['usage'] for item in decisions] == [{'prompt_tokens': 123, 'completion_tokens': 45}] * 2
+        assert isinstance(decisions[-1]['draft'], dict)
         assert 'usage' not in decisions[-1]['draft']
         assert 'notice' not in decisions[-1]['draft']
-        assert status['notice'] == {
+        assert status.notice is not None
+        assert asdict(status.notice) == {
             'status': 'investigating',
             'component': 'file_uploads',
             'title': 'Trouble uploading files',

@@ -10,12 +10,16 @@ from incident_investigator.db.managers.event import EventManager
 from incident_investigator.db.managers.job import JobManager
 from incident_investigator.db.managers.step import StepManager
 from incident_investigator.db.sqlite import transaction
-from incident_investigator.db.tables.event import Event
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.schemas.alert import Alert, SearchWindow
 from incident_investigator.schemas.enums import JobStatus, StepName, StepStatus
-from incident_investigator.services.notices import COMPONENTS
+from incident_investigator.schemas.investigation import Draft
+from incident_investigator.schemas.jobs import JobDetails, StepDetails
+from incident_investigator.schemas.notice import Notice
+
+from .notices import COMPONENTS
+from .receipts import event_receipt
 
 DEFAULT_TIMEOUT_SECONDS = 15 * 60
 MAX_TIMEOUT_SECONDS = 2**31 - 1
@@ -25,19 +29,6 @@ DEFAULT_MAX_ATTEMPTS = 3
 
 class JobError(Exception):
     """Заявку нельзя принять или найти по указанным параметрам."""
-
-
-def event_result(event: Event) -> dict[str, object]:
-    """Отдать сохранённый результат решения без копии отчёта в каждой записи журнала."""
-    return {
-        'event_id': event.id,
-        'job_id': event.job_id,
-        'type': event.type,
-        'payload': event.payload,
-        'received_at': event.received_at,
-        'outcome': event.outcome,
-        'status': event.status,
-    }
 
 
 class JobService:
@@ -62,6 +53,7 @@ class JobService:
             raise JobError('Tenant and request key must not be empty')
         if not 0 < timeout <= MAX_TIMEOUT_SECONDS:
             raise JobError(f'Timeout must be between 1 and {MAX_TIMEOUT_SECONDS} seconds')
+
         try:
             alert = Alert.parse(data)
         except ValueError as exc:
@@ -98,7 +90,7 @@ class JobService:
             )
             return job_id
 
-    def status(self, job_id: int) -> dict[str, object]:
+    def status(self, job_id: int) -> JobDetails:
         """Прочитать заявку и шаги из одного снимка базы."""
         with transaction(self.sessions) as session:
             job = JobManager(session).get(job_id)
@@ -106,42 +98,46 @@ class JobService:
                 raise JobError(f'Job {job_id} not found')
 
             steps = StepManager(session).for_job(job_id)
-
             events = EventManager(session).for_job(job_id)
             report = next((event.report for event in events if event.report is not None), None)
-            last_result = steps[-1].result or {}
+            incident_id = (steps[-1].result or {}).get('incident_id')
 
             # Черновик останется доступен и после добавления шага публикации.
-            draft_result = next((step.result for step in reversed(steps) if step.result and 'draft' in step.result), {})
+            review = next((step.result for step in reversed(steps) if step.result and 'draft' in step.result), {})
+            draft = review.get('draft')
+            notice = review.get('notice')
+            approval_id = review.get('approval_id')
 
-            return {
-                'events': [event_result(event) for event in events],
-                'final_report': report,
-                'incident_id': last_result.get('incident_id'),
-                'draft': draft_result.get('draft'),
-                'notice': draft_result.get('notice'),
-                'approval_id': draft_result.get('approval_id'),
-                'job_id': job.id,
-                'tenant_id': job.tenant_id,
-                'alert': job.alert,
-                'status': job.status,
-                'created_at': job.created_at,
-                'deadline': job.deadline,
-                'priority': job.priority,
-                'max_attempts': job.max_attempts,
-                'steps': [
-                    {
-                        'step_id': step.id,
-                        'name': step.name,
-                        'status': step.status,
-                        'attempts': step.attempts,
-                        'queued_at': step.queued_at,
-                        'finished_at': step.finished_at,
-                        'result': step.result,
-                    }
-                    for step in steps
-                ],
-            }
+            return JobDetails(
+                job_id=job.id,
+                tenant_id=job.tenant_id,
+                alert=Alert(**job.alert),
+                status=job.status,
+                created_at=job.created_at,
+                deadline=job.deadline,
+                priority=job.priority,
+                max_attempts=job.max_attempts,
+                steps=[self._step_details(step) for step in steps],
+                events=[event_receipt(event) for event in events],
+                draft=Draft(**draft) if isinstance(draft, dict) else None,
+                notice=Notice.from_record(notice) if isinstance(notice, dict) else None,
+                approval_id=approval_id if isinstance(approval_id, str) else None,
+                final_report=report,
+                incident_id=incident_id if type(incident_id) is int else None,
+            )
+
+    @staticmethod
+    def _step_details(step: Step) -> StepDetails:
+        """Снять значения шага до выхода из транзакции чтения."""
+        return StepDetails(
+            step_id=step.id,
+            name=step.name,
+            status=step.status,
+            attempts=step.attempts,
+            queued_at=step.queued_at,
+            finished_at=step.finished_at,
+            result=step.result,
+        )
 
     def expire_waiter(self) -> dict[str, object] | None:
         """Закрыть просроченное ожидание даже без нового события от инженера."""

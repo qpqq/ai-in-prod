@@ -26,13 +26,12 @@ class Notice:
     message: str
 
     @staticmethod
-    def _text(value: object, limit: int) -> str:
+    def _validate_text(value: object, limit: int) -> None:
         """Проверить одну строку без преобразований после одобрения."""
         if not isinstance(value, str) or not value.strip() or len(value) > limit:
             raise ValueError('Invalid notice length')
         if not value.isprintable() or UNSUITABLE.search(value):
             raise ValueError('Expected a plain customer-facing investigation notice')
-        return value
 
     @classmethod
     def parse(cls, raw: object) -> Notice:
@@ -40,9 +39,16 @@ class Notice:
         if not isinstance(raw, dict) or set(raw) != {'component', 'status', 'title', 'message'}:
             raise ValueError('Unexpected public notice fields')
 
+        cls._validate_text(raw['title'], MAX_TITLE_CHARS)
+        cls._validate_text(raw['message'], MAX_MESSAGE_CHARS)
+        return cls.from_record(raw)
+
+    @classmethod
+    def from_record(cls, record: dict[str, str]) -> Notice:
+        """Показать сохранённый текст, даже если правила новых публикаций уже поменялись."""
         return cls(
-            component=Component(raw['component']),
-            status=IncidentStatus(raw['status']),
-            title=cls._text(raw['title'], MAX_TITLE_CHARS),
-            message=cls._text(raw['message'], MAX_MESSAGE_CHARS),
+            component=Component(record['component']),
+            status=IncidentStatus(record['status']),
+            title=record['title'],
+            message=record['message'],
         )

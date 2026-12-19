@@ -6,6 +6,7 @@ import os
 import platform
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
+from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
 
@@ -105,7 +106,7 @@ def main(
                 _emit({'job_id': job_id})
 
             elif args.command == 'status':
-                _emit(jobs.status(args.job_id))
+                _emit(asdict(jobs.status(args.job_id)))
 
             elif args.command in EventType:
                 result = EventService(jobs).submit(
@@ -115,7 +116,7 @@ def main(
                     args.approval_id,
                     reason=getattr(args, 'reason', None),
                 )
-                _emit(result)
+                _emit(asdict(result))
 
             elif args.command == 'worker':
                 with open_investigation(jobs, args.mode) as investigation, open_status_page_client() as client:

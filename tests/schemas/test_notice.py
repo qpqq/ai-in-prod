@@ -13,5 +13,8 @@ def test_receiver_never_rewrites_approved_notice() -> None:
     notice = Notice(Component.FILE_UPLOADS, IncidentStatus.INVESTIGATING, 'Upload errors', 'Some file uploads fail.')
     assert Notice.parse(asdict(notice)) == notice
 
+    # История доступна и для ранее сохранённых текстов, которым теперь отказано в отправке.
+    previous = asdict(notice) | {'message': 'Deployment a81f2c9 failed.'}
+    assert asdict(Notice.from_record(previous)) == previous
     with pytest.raises(ValueError):
-        Notice.parse(asdict(notice) | {'message': 'Deployment a81f2c9 failed.'})
+        Notice.parse(previous)
