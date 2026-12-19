@@ -9,9 +9,12 @@ from contextlib import AbstractContextManager
 from importlib.metadata import version
 from pathlib import Path
 
-from incident_investigator.bootstrap import open_investigation, open_jobs
-from incident_investigator.enums import ModelMode
+from incident_investigator.bootstrap import open_investigation, open_jobs, open_status_page, open_status_page_client
+from incident_investigator.enums import EventType, ModelMode
+from incident_investigator.http import DEFAULT_PORT
+from incident_investigator.services.events import EventService
 from incident_investigator.services.jobs import DEFAULT_TIMEOUT_SECONDS, JobError, JobService
+from incident_investigator.services.publication import PublicationService, StatusPageError
 from incident_investigator.services.storage import StorageCheckError, check_storage
 from incident_investigator.worker import run_worker
 
@@ -35,6 +38,20 @@ def _parser() -> argparse.ArgumentParser:
 
     status = commands.add_parser('status', parents=[shared], help='Show the job and its steps')
     status.add_argument('job_id', type=int)
+
+    # Решение привязано к конкретному черновику, а event-id сохраняется при повторной доставке.
+    for kind in EventType:
+        command = commands.add_parser(kind.value, parents=[shared], help=f'{kind.value.title()} a draft')
+        command.add_argument('job_id', type=int)
+        command.add_argument('--approval-id', required=True)
+        command.add_argument('--event-id', required=True)
+        if kind == EventType.REJECT:
+            command.add_argument('--reason', required=True)
+
+    status_page = commands.add_parser('status-page', parents=[shared], help='Run the test HTTP status service')
+    status_page.add_argument('--host', default='127.0.0.1')
+    status_page.add_argument('--port', type=int, default=DEFAULT_PORT)
+    commands.add_parser('incidents', help='List public incidents')
 
     worker = commands.add_parser('worker', parents=[shared], help='Process queued alerts')
     worker.add_argument('--mode', choices=list(ModelMode), default=ModelMode.SIMULATED, type=ModelMode)
@@ -65,6 +82,18 @@ def main(
             print(f'Python {platform.python_version()} | SQLite {sqlite_version} | WAL OK')
             return 0
 
+        # У сервиса статуса собственное хранилище. Даже просмотр публикаций не требует локальной очереди.
+        if args.command == 'status-page':
+            with open_status_page(args.data_dir, args.host, args.port) as server:
+                _emit({'host': server.server_name, 'port': server.server_port})
+                server.serve_forever()
+            return 0
+
+        if args.command == 'incidents':
+            with open_status_page_client() as client:
+                _emit(client.incidents())
+            return 0
+
         with jobs_factory(args.data_dir) as jobs:
             if args.command == 'submit':
                 try:
@@ -78,12 +107,24 @@ def main(
             elif args.command == 'status':
                 _emit(jobs.status(args.job_id))
 
+            elif args.command in EventType:
+                result = EventService(jobs).submit(
+                    args.job_id,
+                    args.event_id,
+                    EventType(args.command),
+                    args.approval_id,
+                    reason=getattr(args, 'reason', None),
+                )
+                _emit(result)
+
             elif args.command == 'worker':
-                with open_investigation(jobs, args.mode) as investigation:
-                    run_worker(jobs, investigation, once=args.once, drain=args.drain, emit=_emit)
+                with open_investigation(jobs, args.mode) as investigation, open_status_page_client() as client:
+                    publication = PublicationService(jobs, client.publish)
+                    run_worker(jobs, investigation, publication, once=args.once, drain=args.drain, emit=_emit)
+
     except StorageCheckError as exc:
         parser.exit(1, f'Storage check failed for {args.data_dir}: {exc}\n')
-    except JobError as exc:
+    except (JobError, StatusPageError) as exc:
         parser.exit(1, f'{exc}\n')
     except KeyboardInterrupt:
         return 130

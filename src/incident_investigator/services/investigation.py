@@ -1,16 +1,15 @@
 """Один шаг расследования между двумя короткими транзакциями."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any, cast
 from uuid import uuid4
 
-from incident_investigator.db.managers.job import JobManager
 from incident_investigator.db.managers.step import StepManager
 from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
-from incident_investigator.enums import Action, JobStatus, StepName, StepStatus
+from incident_investigator.enums import Action, StepName, StepStatus
 from incident_investigator.investigation.context import (
     MAX_DECISIONS,
     Context,
@@ -19,7 +18,9 @@ from incident_investigator.investigation.context import (
     Observation,
     validate_decision,
 )
+from incident_investigator.notice import prepare_notice
 
+from .execution import Attempt, finish, start
 from .jobs import JobError, JobService
 
 type Reader = Callable[[dict[str, str], Action, dict[str, Any]], dict[str, Any]]
@@ -29,14 +30,10 @@ type Reader = Callable[[dict[str, str], Action, dict[str, Any]], dict[str, Any]]
 class Work:
     """Только данные, нужные для вызова. Сессия и ORM-объекты остаются в транзакции."""
 
-    job_id: int
-    step_id: int
-    attempt: int
-    name: StepName
+    attempt: Attempt
     context: Context
     query: dict[str, object] | None
     decisions: int
-    expired: bool
 
 
 class InvestigationService:
@@ -90,32 +87,12 @@ class InvestigationService:
             job, step = pair
             context, query, decisions = self._restore(job, steps.for_job(job.id))
 
-            # До выхода из транзакции другие воркеры не смогут забрать тот же шаг.
-            now = self.jobs.clock()
-            expired = now >= job.deadline
-            if expired:
-                job.status = JobStatus.TIMED_OUT
-                step.status = StepStatus.TIMED_OUT
-                step.finished_at = now
-            else:
-                job.status = JobStatus.RUNNING
-                step.status = StepStatus.RUNNING
-                step.attempts += 1
-
-            return Work(
-                job_id=job.id,
-                step_id=step.id,
-                attempt=step.attempts,
-                name=step.name,
-                context=context,
-                query=query,
-                decisions=decisions,
-                expired=expired,
-            )
+            attempt = start(job, step, self.jobs.clock())
+            return Work(attempt, context, query, decisions)
 
     def _execute(self, work: Work) -> dict[str, object]:
         """Выполнить один внешний вызов без открытой сессии SQLite."""
-        if work.name == StepName.READ:
+        if work.attempt.name == StepName.READ:
             query = validate_decision(work.query, work.context)
             action, args = query['action'], query['arguments']
             data = self.read(work.context.window, action, args)
@@ -137,54 +114,15 @@ class InvestigationService:
 
         # Номер согласования создаём вместе с финальным текстом, до перехода в ожидание.
         if decision['action'] == Action.DRAFT:
-            result['draft'] = {key: value for key, value in decision.items() if key != 'action'}
+            # Внутренний разбор и публичный текст показываем вместе до решения инженера.
+            notice = prepare_notice(work.context.alert['service'], decision.get('notice'))
+            result['notice'] = asdict(notice)
+            result['draft'] = {key: decision[key] for key in ('hypothesis', 'sources', 'limitations', 'next_check')}
             result['approval_id'] = uuid4().hex
         else:
             result['arguments'] = decision['arguments']
 
         return result
-
-    def _finish(self, work: Work, result: dict[str, object]) -> dict[str, object]:
-        """Сверить попытку и сохранить результат вместе с продолжением или ожиданием."""
-        with transaction(self.jobs.sessions, write=True) as session:
-            job = JobManager(session).get(work.job_id)
-            steps = StepManager(session)
-            step = steps.get(work.step_id)
-
-            # Пока шёл внешний вызов, состояние могло измениться. Поздний ответ не заменяет новый.
-            if (
-                job is None
-                or step is None
-                or step.attempts != work.attempt
-                or job.status != JobStatus.RUNNING
-                or step.status != StepStatus.RUNNING
-            ):
-                raise JobError(f'Stale result for step {work.step_id}')
-
-            now = self.jobs.clock()
-            if now >= job.deadline:
-                job.status = JobStatus.TIMED_OUT
-                step.status = StepStatus.TIMED_OUT
-                result = {'error': 'Deadline exceeded during execution'}
-
-            elif 'error' in result:
-                job.status = JobStatus.FAILED
-                step.status = StepStatus.FAILED
-
-            elif 'draft' in result:
-                job.status = JobStatus.WAITING_EVENT
-                step.status = StepStatus.SUCCEEDED
-
-            else:
-                # Продолжение появляется в очереди атомарно с результатом текущего шага.
-                successor = StepName.READ if step.name == StepName.INVESTIGATE else StepName.INVESTIGATE
-                steps.add(Step(job_id=job.id, name=successor, status=StepStatus.QUEUED, queued_at=now))
-                job.status = JobStatus.QUEUED
-                step.status = StepStatus.SUCCEEDED
-
-            step.result = result
-            step.finished_at = now
-            return {'status': job.status, 'step_status': step.status, 'result': result}
 
     def run_next(self) -> dict[str, object] | None:
         """Забрать один шаг и вернуть его подтверждённый результат для журнала воркера."""
@@ -192,14 +130,9 @@ class InvestigationService:
         if work is None:
             return None
 
-        event: dict[str, object] = {
-            'job_id': work.job_id,
-            'step_id': work.step_id,
-            'step': work.name,
-            'attempts': work.attempt,
-        }
-        if work.expired:
-            return {**event, 'status': JobStatus.TIMED_OUT, 'step_status': StepStatus.TIMED_OUT}
+        event = work.attempt.log()
+        if work.attempt.expired:
+            return event
 
         # Сессия _claim уже закрыта. Даже долгий сетевой запрос не удерживает SQLite.
         try:
@@ -207,4 +140,4 @@ class InvestigationService:
         except InvestigationError as exc:
             result = {'error': str(exc), 'mode': self.model.mode, 'model': self.model.name}
 
-        return {**event, **self._finish(work, result)}
+        return {**event, **finish(self.jobs, work.attempt, result)}

@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from incident_investigator.db.tables.job import Job
+from incident_investigator.enums import JobStatus
 
 
 class JobManager:
@@ -26,3 +27,13 @@ class JobManager:
         self.session.add(job)
         self.session.flush()
         return job.id
+
+    def expired_waiter(self, now: float) -> Job | None:
+        """Выбрать одно просроченное согласование, у которого нет шага в очереди."""
+        query = (
+            select(Job)
+            .where(Job.status == JobStatus.WAITING_EVENT, Job.deadline <= now)
+            .order_by(Job.deadline, Job.id)
+            .limit(1)
+        )
+        return self.session.scalar(query)

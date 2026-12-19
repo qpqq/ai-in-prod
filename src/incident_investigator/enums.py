@@ -33,6 +33,7 @@ class StepName(StrEnum):
     PREPARE = 'prepare'
     INVESTIGATE = 'investigate'
     READ = 'read'
+    PUBLISH = 'publish'
 
 
 class Action(StrEnum):
@@ -68,3 +69,32 @@ class DeploymentStatus(StrEnum):
 
     SUCCESS = 'success'
     FAILED = 'failed'
+
+
+class EventType(StrEnum):
+    """Решения инженера, доступные через внешний интерфейс."""
+
+    APPROVE = 'approve'
+    REJECT = 'reject'
+
+
+class EventOutcome(StrEnum):
+    """Результат приёма события сохраняется независимо от дальнейшей судьбы задачи."""
+
+    ACCEPTED = 'accepted'
+    WRONG_STATE = 'wrong_state'
+    WRONG_APPROVAL = 'wrong_approval'
+    EXPIRED = 'expired'
+
+
+class Component(StrEnum):
+    """Публичные названия функций платформы, независимые от имён внутренних сервисов."""
+
+    PAYMENTS = 'payments'
+    FILE_UPLOADS = 'file_uploads'
+
+
+class IncidentStatus(StrEnum):
+    """Пока стенд принимает только первое уведомление о расследовании."""
+
+    INVESTIGATING = 'investigating'

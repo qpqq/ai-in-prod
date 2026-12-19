@@ -5,6 +5,7 @@ import json
 import httpx
 
 from incident_investigator.enums import Action, LogLevel, ModelMode
+from incident_investigator.notice import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS
 
 from . import LOOKBACK_MINUTES
 from .context import MAX_FIELD_CHARS, MAX_LOG_SAMPLES, MAX_READS, MAX_SERIES, Context, InvestigationError, ModelReply
@@ -33,7 +34,12 @@ Timestamps are Unix seconds. Pool gauges are per replica. Request rates cover th
 Use actual revision IDs from one successful release. Check metrics against logs and changes before attributing a cause.
 When ready or only draft is allowed, respond with:
 {{"action":"{Action.DRAFT}","hypothesis":"one likely cause","sources":["S1"],
-"limitations":"what remains unknown","next_check":"one next diagnostic check"}}.
+"limitations":"what remains unknown","next_check":"one next diagnostic check",
+"notice":{{"title":"short customer-facing title","message":"what users may experience"}}}}.
+Write the public notice in English. Describe the affected user action and say we are investigating.
+Limit the notice to the symptom in the original alert. Do not infer extra symptoms, delays or remedial actions.
+Plain text only. Title at most {MAX_TITLE_CHARS} characters, message at most {MAX_MESSAGE_CHARS}.
+Omit technical details, internal names, IDs, citations, causes, percentages, promises and recovery claims.
 Each string must be at most {MAX_FIELD_CHARS} characters. Cite only real, non-null observation IDs.
 Separate observations from hypotheses. A deployment has a start and a finish. Avoid unsupported causal claims.
 Missing evidence is not proof. If evidence is insufficient, say so. If no data was found use sources: []."""

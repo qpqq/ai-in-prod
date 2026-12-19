@@ -40,3 +40,7 @@ class StepManager:
         )
         row = self.session.execute(statement).first()
         return (row[0], row[1]) if row is not None else None
+
+    def latest(self, job_id: int) -> Step | None:
+        """Получить последний поставленный шаг без загрузки всей истории наблюдений."""
+        return self.session.scalar(select(Step).filter_by(job_id=job_id).order_by(Step.id.desc()).limit(1))

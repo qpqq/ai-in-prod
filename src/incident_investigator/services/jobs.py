@@ -6,13 +6,16 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from incident_investigator.db.managers.event import EventManager
 from incident_investigator.db.managers.job import JobManager
 from incident_investigator.db.managers.step import StepManager
 from incident_investigator.db.sqlite import transaction
+from incident_investigator.db.tables.event import Event
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.enums import JobStatus, StepName, StepStatus
 from incident_investigator.investigation import LOOKBACK_MINUTES
+from incident_investigator.notice import COMPONENTS
 
 MAX_ALERT_BYTES = 4096
 DEFAULT_TIMEOUT_SECONDS = 15 * 60
@@ -66,6 +69,19 @@ def _search_window(alert: Mapping[str, str]) -> dict[str, str]:
     }
 
 
+def event_result(event: Event) -> dict[str, object]:
+    """Отдать сохранённый результат решения без копии отчёта в каждой записи журнала."""
+    return {
+        'event_id': event.id,
+        'job_id': event.job_id,
+        'type': event.type,
+        'payload': event.payload,
+        'received_at': event.received_at,
+        'outcome': event.outcome,
+        'status': event.status,
+    }
+
+
 class JobService:
     """Каждая операция использует собственную сессию и возвращает данные вне ORM."""
 
@@ -98,6 +114,9 @@ class JobService:
                     raise JobError('Request key already used with different parameters')
                 return previous.id
 
+            if alert['service'] not in COMPONENTS:
+                raise JobError('No public component configured for this service')
+
             now = self.clock()
             job = Job(
                 tenant_id=tenant_id,
@@ -125,11 +144,19 @@ class JobService:
 
             steps = StepManager(session).for_job(job_id)
 
+            events = EventManager(session).for_job(job_id)
+            report = next((event.report for event in events if event.report is not None), None)
+            last_result = steps[-1].result or {}
+
             # Черновик останется доступен и после добавления шага публикации.
             draft_result = next((step.result for step in reversed(steps) if step.result and 'draft' in step.result), {})
 
             return {
+                'events': [event_result(event) for event in events],
+                'final_report': report,
+                'incident_id': last_result.get('incident_id'),
                 'draft': draft_result.get('draft'),
+                'notice': draft_result.get('notice'),
                 'approval_id': draft_result.get('approval_id'),
                 'job_id': job.id,
                 'tenant_id': job.tenant_id,
@@ -152,6 +179,18 @@ class JobService:
                     for step in steps
                 ],
             }
+
+    def expire_waiter(self) -> dict[str, object] | None:
+        """Закрыть просроченное ожидание даже без нового события от инженера."""
+        with transaction(self.sessions, write=True) as session:
+            now = self.clock()
+            job = JobManager(session).expired_waiter(now)
+            if job is None:
+                return None
+
+            # Черновик уже завершён. Корректируем только состояние самой заявки.
+            job.status = JobStatus.TIMED_OUT
+            return {'job_id': job.id, 'status': job.status, 'deadline': job.deadline}
 
     def prepare_next(self) -> dict[str, object] | None:
         """Подготовить одну заявку. При падении до коммита она останется в очереди."""

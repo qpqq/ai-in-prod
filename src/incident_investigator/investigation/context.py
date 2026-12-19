@@ -169,7 +169,7 @@ def _arguments(action: Action, args: object, context: Context) -> dict[str, Any]
 def _validate_draft(raw: dict[str, Any], context: Context) -> dict[str, Any]:
     """Проверить текст отчёта и ссылки на непустые ответы инструментов."""
     fields = ('hypothesis', 'limitations', 'next_check')
-    if set(raw) != {'action', 'sources', *fields}:
+    if set(raw) - {'notice'} != {'action', 'sources', *fields}:
         raise InvestigationError('Invalid draft fields')
 
     for key in fields:

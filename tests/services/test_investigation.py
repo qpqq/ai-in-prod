@@ -114,6 +114,7 @@ def test_http_usage_is_persisted_separately(tmp_path: Path, snapshots: Path) -> 
             {
                 'action': 'draft',
                 'hypothesis': 'Write failed.',
+                'notice': {'title': 'Trouble uploading files', 'message': 'Some file uploads may fail.'},
                 'sources': ['S1'],
                 'limitations': 'Disk metrics not checked.',
                 'next_check': 'Check free space.',
@@ -149,3 +150,10 @@ def test_http_usage_is_persisted_separately(tmp_path: Path, snapshots: Path) -> 
         decisions = [step['result'] for step in status['steps'] if step['name'] == StepName.INVESTIGATE]
         assert [item['usage'] for item in decisions] == [{'prompt_tokens': 123, 'completion_tokens': 45}] * 2
         assert 'usage' not in decisions[-1]['draft']
+        assert 'notice' not in decisions[-1]['draft']
+        assert status['notice'] == {
+            'status': 'investigating',
+            'component': 'file_uploads',
+            'title': 'Trouble uploading files',
+            'message': 'Some file uploads may fail.',
+        }

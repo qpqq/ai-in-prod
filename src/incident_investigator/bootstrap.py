@@ -13,12 +13,16 @@ from sqlalchemy.orm import sessionmaker
 
 from incident_investigator.db.sqlite import open_database, transaction
 from incident_investigator.db.tables import Base
+from incident_investigator.db.tables.incident import StatusPageBase
 from incident_investigator.enums import ModelMode
+from incident_investigator.http.client import DEFAULT_STATUS_PAGE_URL, STATUS_PAGE_TIMEOUT_SECONDS, StatusPageClient
+from incident_investigator.http.status_page import StatusPageServer
 from incident_investigator.investigation.models import DEFAULT_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS, ChatModel
 from incident_investigator.investigation.simulator import Simulator
 from incident_investigator.investigation.sources import read_source
 from incident_investigator.services.investigation import InvestigationService
 from incident_investigator.services.jobs import JobError, JobService
+from incident_investigator.services.status_page import StatusPageService
 
 
 @contextmanager
@@ -109,3 +113,34 @@ def open_investigation(jobs: JobService, mode: ModelMode) -> Generator[Investiga
     with httpx.Client(headers=headers, trust_env=False) as client:
         model = ChatModel(client, url, name, reasoning_effort=effort, max_tokens=max_tokens)
         yield InvestigationService(jobs, model, reader)
+
+
+@contextmanager
+def open_status_page(directory: Path, host: str, port: int) -> Generator[StatusPageServer]:
+    """Подготовить только базу получателя и освободить порт при остановке."""
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        with open_database(directory / 'status_page.sqlite3') as engine:
+            StatusPageBase.metadata.create_all(engine)
+            service = StatusPageService(sessionmaker(engine))
+
+            with StatusPageServer((host, port), service) as server:
+                yield server
+    except (OSError, OverflowError, SQLAlchemyError) as exc:
+        raise JobError(f'Cannot run status service: {exc}') from exc
+
+
+@contextmanager
+def open_status_page_client() -> Generator[StatusPageClient]:
+    """Переиспользовать HTTP-соединения в пределах одного запуска воркера."""
+    url = os.getenv('INCIDENT_STATUS_URL', DEFAULT_STATUS_PAGE_URL)
+    try:
+        endpoint = httpx.URL(url)
+    except httpx.InvalidURL:
+        raise JobError('Invalid status service URL') from None
+
+    if endpoint.scheme not in {'http', 'https'} or not endpoint.host or endpoint.userinfo:
+        raise JobError('Expected an HTTP(S) status service URL without credentials')
+
+    with httpx.Client(base_url=endpoint, timeout=STATUS_PAGE_TIMEOUT_SECONDS, trust_env=False) as client:
+        yield StatusPageClient(client)
