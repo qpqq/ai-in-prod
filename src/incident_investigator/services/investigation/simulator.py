@@ -30,8 +30,8 @@ class Simulator:
             return {'action': Action.LOGS, 'arguments': {'level': LogLevel.ERROR}}
 
         # Маршрут определяется содержимым первой выборки. Пустой ответ тоже считается попыткой.
-        logs = '\n'.join(sample['entry'] for sample in context.reads[0]['data'].get('samples', []))
-        queried = [item['arguments']['names'] for item in context.reads if item['action'] == Action.METRICS]
+        logs = '\n'.join(sample['entry'] for sample in context.reads[0].data.get('samples', []))
+        queried = [item.arguments['names'] for item in context.reads if item.action == Action.METRICS]
 
         if 'Errno 28' in logs:
             if not queried:
@@ -81,7 +81,7 @@ class Simulator:
         # В матрице Prometheus числа приходят строками. Сравнения ниже должны быть числовыми.
         try:
             for item in context.reads:
-                for name, row in item['data'].get('series', {}).items():
+                for name, row in item.data.get('series', {}).items():
                     result[name] = {ts: float(value) for ts, value in row['values']}
         except (TypeError, ValueError, KeyError) as exc:
             raise InvestigationError('Invalid metric samples') from exc
@@ -141,7 +141,7 @@ class Simulator:
             return {'action': Action.DEPLOYMENTS}
 
         # История отсортирована от нового к старому. Проверяем последний успешный выпуск.
-        if context.releases and context.reads[-1]['action'] != Action.CONFIG:
+        if context.releases and context.reads[-1].action != Action.CONFIG:
             return {'action': Action.CONFIG, 'arguments': context.pending_diffs[0]}
 
         hypothesis = 'Requests are waiting for available database connections.'
@@ -150,16 +150,16 @@ class Simulator:
         # При отсутствующем или противоречивом diff оставляем вывод на уровне симптома.
         if context.releases:
             at = int(datetime.fromisoformat(context.releases[0]['finished_at']).timestamp())
-            diff = context.reads[-1]['data'].get('diff', '')
+            diff = context.reads[-1].data.get('diff', '')
 
             if change := self._pool_change(size, at, diff):
                 hypothesis = f'{change} {self._baseline(series, at, end)}'.strip()
                 limitations = 'The effect of the change has not been isolated from other release changes.'
 
         for item in context.reads:
-            if item['action'] == Action.LOGS and item['arguments'].get('contains') == 'queuepool':
-                matches = item['data'].get('matches', 0)
-                minutes = item['arguments']['minutes']
+            if item.action == Action.LOGS and item.arguments.get('contains') == 'queuepool':
+                matches = item.data.get('matches', 0)
+                minutes = item.arguments['minutes']
                 hypothesis += f' Sampled logs contain {matches} QueuePool errors in {minutes} min.'
 
         return self._draft(

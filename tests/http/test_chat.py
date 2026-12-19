@@ -1,24 +1,25 @@
 """Контракт HTTP-клиента и проверки решения без сетевых обращений."""
 
 import json
+from dataclasses import asdict
 
 import httpx
 import pytest
 
 from incident_investigator.http.chat import ChatModel
 from incident_investigator.schemas.enums import Action
+from incident_investigator.schemas.investigation import Observation, ToolQuery
 from incident_investigator.services.investigation.context import (
     Context,
     InvestigationError,
-    Observation,
 )
 
-LOG: Observation = {
-    'action': Action.LOGS,
-    'arguments': {'level': 'ERROR', 'contains': '', 'limit': 3, 'minutes': 15},
-    'id': 'S1',
-    'data': {'matches': 12},
-}
+LOG = Observation(
+    action=Action.LOGS,
+    arguments={'level': 'ERROR', 'contains': '', 'limit': 3, 'minutes': 15},
+    id='S1',
+    data={'matches': 12},
+)
 
 
 def test_http_request_uses_only_read_evidence() -> None:
@@ -32,7 +33,7 @@ def test_http_request_uses_only_read_evidence() -> None:
         assert body['max_tokens'] > 0
 
         prompt = json.loads(body['messages'][-1]['content'])
-        assert prompt['observations'] == [LOG]
+        assert prompt['observations'] == [asdict(LOG)]
         assert 'search_logs' in prompt['allowed']
         assert 'draft' in prompt['allowed']
 
@@ -47,10 +48,9 @@ def test_http_request_uses_only_read_evidence() -> None:
 
     with httpx.Client(transport=httpx.MockTransport(respond)) as client:
         model = ChatModel(client, 'https://example.invalid/chat/completions', 'fixture')
-        assert context.validate_decision(model.decide(context).decision) == {
-            'action': Action.METRICS,
-            'arguments': {'names': ['db_pool_size']},
-        }
+        assert context.validate_decision(model.decide(context).decision) == ToolQuery(
+            Action.METRICS, {'names': ['db_pool_size']}
+        )
 
 
 def test_http_failure_does_not_expose_response() -> None:

@@ -1,6 +1,7 @@
 """Выбор инструмента или подготовка черновика через HTTP."""
 
 import json
+from dataclasses import asdict
 
 import httpx
 
@@ -79,7 +80,7 @@ class ChatModel:
         data = {
             'alert': context.alert,
             'window': context.window,
-            'observations': context.reads,
+            'observations': [asdict(item) for item in context.reads],
             'allowed': context.allowed,
             'reads_remaining': MAX_READS - len(context.reads),
             'max_metrics_per_query': MAX_SERIES,

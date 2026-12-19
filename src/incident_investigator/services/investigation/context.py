@@ -2,9 +2,11 @@
 
 import re
 from dataclasses import dataclass
-from typing import Any, Protocol, TypedDict
+from typing import Any, Protocol
 
 from incident_investigator.schemas.enums import Action, DeploymentStatus, LogLevel, ModelMode
+from incident_investigator.schemas.investigation import Draft, DraftDecision, Observation, ToolQuery
+from incident_investigator.services.notices import prepare_notice
 
 from . import LOOKBACK_MINUTES
 
@@ -22,15 +24,6 @@ class InvestigationError(Exception):
     """Невозможно продолжить расследование с полученными данными."""
 
 
-class Observation(TypedDict):
-    """Сохранённый запрос и ограниченный фрагмент ответа. Пустая выдача не получает ссылку."""
-
-    action: Action
-    arguments: dict[str, Any]
-    id: str | None
-    data: dict[str, Any]
-
-
 @dataclass(frozen=True)
 class Context:
     """История всех запросов, включая повторные обращения с другими фильтрами."""
@@ -45,15 +38,15 @@ class Context:
         return [
             release
             for item in self.reads
-            if item['action'] == Action.DEPLOYMENTS
-            for release in item['data'].get('releases', [])
+            if item.action == Action.DEPLOYMENTS
+            for release in item.data.get('releases', [])
             if release['status'] == DeploymentStatus.SUCCESS
         ]
 
     @property
     def pending_diffs(self) -> list[dict[str, str]]:
         """Вернуть пары ревизий, для которых ещё не запрашивали разницу."""
-        compared = [item['arguments'] for item in self.reads if item['action'] == Action.CONFIG]
+        compared = [item.arguments for item in self.reads if item.action == Action.CONFIG]
 
         # Обе ревизии должны относиться к одному успешному выпуску.
         pairs = [{'before': release['previous_revision'], 'after': release['revision']} for release in self.releases]
@@ -67,7 +60,7 @@ class Context:
 
         # Для логов и метрик можно менять фильтры. Каталоги на всём окне неизменны.
         actions = [Action.LOGS, Action.METRICS]
-        used = {item['action'] for item in self.reads}
+        used = {item.action for item in self.reads}
         for action in (Action.LIST_METRICS, Action.DEPLOYMENTS):
             if action not in used:
                 actions.append(action)
@@ -84,7 +77,7 @@ class Context:
     @property
     def sources(self) -> list[str]:
         """Ссылаться можно только на фактически полученные результаты."""
-        return [item['id'] for item in self.reads if item['id'] is not None]
+        return [item.id for item in self.reads if item.id is not None]
 
     @staticmethod
     def _log_filters(args: dict[str, Any]) -> dict[str, Any]:
@@ -145,7 +138,7 @@ class Context:
 
         return args
 
-    def _validate_draft(self, raw: dict[str, Any]) -> dict[str, Any]:
+    def _validate_draft(self, raw: dict[str, Any]) -> DraftDecision:
         """Проверить текст отчёта и ссылки на непустые ответы инструментов."""
         fields = ('hypothesis', 'limitations', 'next_check')
         if set(raw) - {'notice'} != {'action', 'sources', *fields}:
@@ -163,13 +156,17 @@ class Context:
         if len(set(sources)) != len(sources) or (self.sources and not sources):
             raise InvestigationError('Expected distinct citations for the draft')
 
-        if not sources:
-            # При пустом наборе данных не выдаём предположение за результат диагностики.
-            return {**raw, 'hypothesis': 'Insufficient evidence'}
+        # При пустой выдаче гипотезу модели нельзя выдавать за результат диагностики.
+        draft = Draft(
+            hypothesis=raw['hypothesis'] if sources else 'Insufficient evidence',
+            sources=sources,
+            limitations=raw['limitations'],
+            next_check=raw['next_check'],
+        )
+        notice = prepare_notice(self.alert['service'], raw.get('notice'))
+        return DraftDecision(draft, notice)
 
-        return dict(raw)
-
-    def validate_decision(self, raw: object) -> dict[str, Any]:
+    def validate_decision(self, raw: object) -> ToolQuery | DraftDecision:
         """Проверить ответ модели перед записью следующего шага."""
         if not isinstance(raw, dict) or raw.get('action') not in self.allowed:
             raise InvestigationError('Action is unknown or unavailable')
@@ -183,10 +180,10 @@ class Context:
 
         # Сравниваем запросы после нормализации, включая неявные значения параметров.
         args = self._arguments(action, raw.get('arguments', {}))
-        if any(item['action'] == action and item['arguments'] == args for item in self.reads):
+        if any(item.action == action and item.arguments == args for item in self.reads):
             raise InvestigationError('Repeated query')
 
-        return {'action': action, 'arguments': args}
+        return ToolQuery(action, args)
 
 
 @dataclass(frozen=True)

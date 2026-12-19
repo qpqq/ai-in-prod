@@ -10,7 +10,7 @@ from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.schemas.enums import Action, StepName, StepStatus
-from incident_investigator.services.notices import prepare_notice
+from incident_investigator.schemas.investigation import DraftDecision, Observation, ToolQuery
 
 from ..execution import Attempt, finish, start
 from ..jobs import JobError, JobService
@@ -19,7 +19,6 @@ from .context import (
     Context,
     InvestigationError,
     Model,
-    Observation,
 )
 
 type Reader = Callable[[dict[str, str], Action, dict[str, Any]], dict[str, Any]]
@@ -31,7 +30,7 @@ class Work:
 
     attempt: Attempt
     context: Context
-    query: dict[str, object] | None
+    pending: dict[str, object] | None
     decisions: int
 
 
@@ -70,7 +69,7 @@ class InvestigationService:
 
             elif previous.name == StepName.READ:
                 # Прочитанный результат закрывает предыдущий запрос. Повторять его не нужно.
-                reads.append(cast(Observation, result))
+                reads.append(Observation.from_record(result))
                 query = None
 
         return Context(job.alert, window, reads), query, decisions
@@ -92,34 +91,33 @@ class InvestigationService:
     def _execute(self, work: Work) -> dict[str, object]:
         """Выполнить один внешний вызов без открытой сессии SQLite."""
         if work.attempt.name == StepName.READ:
-            query = work.context.validate_decision(work.query)
-            action, args = query['action'], query['arguments']
-            data = self.read(work.context.window, action, args)
+            # Команда восстановлена из JSON. Перед исполнением повторно проверяем её ограничения.
+            query = work.context.validate_decision(work.pending)
+            if not isinstance(query, ToolQuery):
+                raise InvestigationError('Expected a pending tool query')
+
+            data = self.read(work.context.window, query.action, query.arguments)
 
             # Номер запроса уникален в пределах расследования даже при повторном поиске в одном файле.
             source = f'S{len(work.context.reads) + 1}' if data else None
-            return {'action': action, 'arguments': args, 'id': source, 'data': data}
+            return asdict(Observation(query.action, query.arguments, source, data))
 
         if work.decisions >= MAX_DECISIONS:
             raise InvestigationError('Decision limit exceeded')
 
         reply = self.model.decide(work.context)
         decision = work.context.validate_decision(reply.decision)
-        result: dict[str, object] = {'mode': self.model.mode, 'model': self.model.name, 'action': decision['action']}
+        result: dict[str, object] = {'mode': self.model.mode, 'model': self.model.name}
 
         # Расход сохраняем на шаге решения. Он не входит в черновик или следующий запрос.
         if reply.usage is not None:
             result['usage'] = reply.usage
 
-        # Номер согласования создаём вместе с финальным текстом, до перехода в ожидание.
-        if decision['action'] == Action.DRAFT:
-            # Внутренний разбор и публичный текст показываем вместе до решения инженера.
-            notice = prepare_notice(work.context.alert['service'], decision.get('notice'))
-            result['notice'] = asdict(notice)
-            result['draft'] = {key: decision[key] for key in ('hypothesis', 'sources', 'limitations', 'next_check')}
-            result['approval_id'] = uuid4().hex
+        # Сохраняем прежний формат журнала, чтобы продолжать расследования после обновления.
+        if isinstance(decision, DraftDecision):
+            result.update(action=Action.DRAFT, approval_id=uuid4().hex, **asdict(decision))
         else:
-            result['arguments'] = decision['arguments']
+            result.update(asdict(decision))
 
         return result
 
