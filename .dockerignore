@@ -5,6 +5,7 @@
 !.python-version
 !src/**/*.py
 !scripts/check.sh
+!scripts/recovery/*.py
 !tests/**/*.py
 !scenarios/*.json
 **/*.local

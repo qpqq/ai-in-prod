@@ -36,7 +36,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 quote-style = "single"
 
 [tool.ty.src]
-include = ["src", "tests"]
+include = ["src", "tests", "scripts"]
 
 [tool.ty.environment]
 python-version = "3.15"
