@@ -6,15 +6,14 @@ from typing import Any
 from uuid import uuid4
 
 from incident_investigator.db.managers.step import StepManager
-from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.schemas.alert import Alert, SearchWindow
 from incident_investigator.schemas.enums import Action, StepName, StepStatus
 from incident_investigator.schemas.investigation import DraftDecision, Observation, ToolQuery
 
-from ..execution import Lease, finish, start
-from ..jobs import JobError, JobService
+from ..execution import ExecutionService, Lease
+from ..jobs import JobError
 from .context import (
     MAX_DECISIONS,
     Context,
@@ -38,9 +37,9 @@ class Work:
 class InvestigationService:
     """Выполняет одно решение или чтение и атомарно планирует продолжение."""
 
-    def __init__(self, jobs: JobService, model: Model, read: Reader) -> None:
-        """Получить общий источник времени, модель и инструмент чтения."""
-        self.jobs = jobs
+    def __init__(self, execution: ExecutionService, model: Model, read: Reader) -> None:
+        """Получить сервис выполнения, модель и инструмент чтения."""
+        self.execution = execution
         self.model = model
         self.read = read
 
@@ -80,17 +79,14 @@ class InvestigationService:
 
     def _claim(self) -> Work | None:
         """Восстановить контекст из завершённых шагов и закрепить текущую попытку."""
-        with transaction(self.jobs.sessions, write=True) as session:
-            steps = StepManager(session)
-            now = self.jobs.clock()
-            pair = steps.first_queued(now, StepName.INVESTIGATE, StepName.READ)
-            if pair is None:
+        with self.execution.next_step(StepName.INVESTIGATE, StepName.READ) as ready:
+            if ready is None:
                 return None
 
-            job, step = pair
-            context, query, decisions = self._restore(job, steps.for_job(job.id))
+            history = StepManager(ready.session).for_job(ready.job.id)
+            context, query, decisions = self._restore(ready.job, history)
 
-            attempt = start(session, job, step, now, self.jobs.policy, mode=self.model.mode, model=self.model.name)
+            attempt = self.execution.start(ready, mode=self.model.mode, model=self.model.name)
             return Work(attempt, context, query, decisions)
 
     def _execute(self, work: Work) -> dict[str, object]:
@@ -132,9 +128,8 @@ class InvestigationService:
         if work is None:
             return None
 
-        event = work.attempt.log()
-        if work.attempt.expired:
-            return event
+        if work.attempt.timed_out:
+            return work.attempt.log()
 
         # Сессия _claim уже закрыта. Даже долгий сетевой запрос не удерживает SQLite.
         retryable = False
@@ -144,4 +139,4 @@ class InvestigationService:
             retryable = exc.retryable
             result = {'error': str(exc), 'mode': self.model.mode, 'model': self.model.name}
 
-        return {**event, **finish(self.jobs, work.attempt, result, retryable=retryable)}
+        return self.execution.finish(work.attempt, result, retryable=retryable)

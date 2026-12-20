@@ -18,11 +18,15 @@ from incident_investigator.http.chat import DEFAULT_OUTPUT_TOKENS, MAX_OUTPUT_TO
 from incident_investigator.http.client import DEFAULT_STATUS_PAGE_URL, STATUS_PAGE_TIMEOUT_SECONDS, StatusPageClient
 from incident_investigator.http.status_page import StatusPageServer
 from incident_investigator.schemas.enums import ModelMode
+from incident_investigator.services.execution import ExecutionService
 from incident_investigator.services.investigation.service import InvestigationService
 from incident_investigator.services.investigation.simulator import Simulator
 from incident_investigator.services.investigation.sources import read_source
 from incident_investigator.services.jobs import JobError, JobService
+from incident_investigator.services.publication import PublicationService
+from incident_investigator.services.retry import RetryPolicy
 from incident_investigator.services.status_page import StatusPageService
+from incident_investigator.worker import Worker
 
 
 @contextmanager
@@ -68,7 +72,7 @@ def _model_token() -> str | None:
 
 
 @contextmanager
-def open_investigation(jobs: JobService, mode: ModelMode) -> Generator[InvestigationService]:
+def open_investigation(execution: ExecutionService, mode: ModelMode) -> Generator[InvestigationService]:
     """Настройки сети читаем только при явном выборе HTTP, включая запуски из Compose."""
     root = Path(os.getenv('INCIDENT_SNAPSHOTS', 'scenarios/snapshots'))
     if not root.is_dir():
@@ -77,7 +81,7 @@ def open_investigation(jobs: JobService, mode: ModelMode) -> Generator[Investiga
     # Один и тот же снимок доступен обоим режимам. Модель не выбирает каталог.
     reader = partial(read_source, root)
     if mode == ModelMode.SIMULATED:
-        yield InvestigationService(jobs, Simulator(), reader)
+        yield InvestigationService(execution, Simulator(), reader)
         return
 
     url = os.getenv('INCIDENT_MODEL_URL', '')
@@ -112,7 +116,7 @@ def open_investigation(jobs: JobService, mode: ModelMode) -> Generator[Investiga
     headers = {'Authorization': f'Bearer {token}'} if token else {}
     with httpx.Client(headers=headers, trust_env=False) as client:
         model = ChatModel(client, url, name, reasoning_effort=effort, max_tokens=max_tokens)
-        yield InvestigationService(jobs, model, reader)
+        yield InvestigationService(execution, model, reader)
 
 
 @contextmanager
@@ -144,3 +148,13 @@ def open_status_page_client() -> Generator[StatusPageClient]:
 
     with httpx.Client(base_url=endpoint, timeout=STATUS_PAGE_TIMEOUT_SECONDS, trust_env=False) as client:
         yield StatusPageClient(client)
+
+
+@contextmanager
+def open_worker(jobs: JobService, mode: ModelMode, policy: RetryPolicy) -> Generator[Worker]:
+    """Собрать один воркер и закрыть его HTTP-клиенты при выходе из цикла."""
+    # Оба исполнителя и восстановление сверяют сроки по одним часам и правилам повтора.
+    execution = ExecutionService(jobs.sessions, policy=policy, clock=jobs.clock)
+    with open_investigation(execution, mode) as investigation, open_status_page_client() as client:
+        publication = PublicationService(execution, client.publish)
+        yield Worker(jobs, execution, investigation, publication)

@@ -11,8 +11,8 @@ import pytest
 
 from incident_investigator.bootstrap import open_jobs
 from incident_investigator.http.chat import ChatModel
-from incident_investigator.schemas.enums import AttemptStatus, JobStatus, StepStatus
-from incident_investigator.services.execution import recover_next
+from incident_investigator.schemas.enums import AttemptStatus, JobStatus, StepName, StepStatus
+from incident_investigator.services.execution import ExecutionService
 from incident_investigator.services.investigation.context import Context, ModelReply
 from incident_investigator.services.investigation.service import InvestigationService
 from incident_investigator.services.investigation.simulator import Simulator
@@ -21,6 +21,30 @@ from incident_investigator.services.jobs import JobError
 from incident_investigator.services.retry import RetryPolicy
 
 ALERT = json.loads(Path('scenarios/upload.json').read_text())
+
+
+def test_claim_rollback_preserves_attempt_budget(tmp_path: Path) -> None:
+    """Сбой до коммита выдачи оставляет исходный шаг готовым и сохраняет лимит попыток."""
+    with open_jobs(tmp_path) as jobs:
+        execution = ExecutionService(jobs.sessions)
+        job_id = jobs.submit('media', 'rollback', ALERT, max_attempts=1)
+        jobs.prepare_next()
+        before = jobs.status(job_id)
+
+        with (
+            pytest.raises(RuntimeError, match='Interrupted claim'),
+            execution.next_step(StepName.INVESTIGATE) as ready,
+        ):
+            assert ready is not None
+            execution.start(ready)
+            raise RuntimeError('Interrupted claim')
+
+        assert jobs.status(job_id) == before
+        with execution.next_step(StepName.INVESTIGATE) as ready:
+            assert ready is not None
+            lease = execution.start(ready)
+            assert lease.number == 1
+            assert lease.step_id == before.steps[-1].step_id
 
 
 def test_late_worker_cannot_overwrite_replacement(tmp_path: Path, snapshots: Path) -> None:
@@ -40,23 +64,24 @@ def test_late_worker_cannot_overwrite_replacement(tmp_path: Path, snapshots: Pat
     with open_jobs(tmp_path) as jobs, ThreadPoolExecutor(max_workers=1) as pool:
         now = 100.0
         jobs.clock = lambda: now
-        jobs.policy = RetryPolicy(lease_seconds=10, delay_seconds=2)
+        policy = RetryPolicy(lease_seconds=10, delay_seconds=2)
+        execution = ExecutionService(jobs.sessions, policy=policy, clock=jobs.clock)
         job_id = jobs.submit('media', 'upload', ALERT)
         jobs.prepare_next()
-        old = pool.submit(InvestigationService(jobs, SlowModel(), reader).run_next)
+        old = pool.submit(InvestigationService(execution, SlowModel(), reader).run_next)
 
         try:
             assert started.wait(timeout=5)
-            replacement = InvestigationService(jobs, Simulator(), reader)
+            replacement = InvestigationService(execution, Simulator(), reader)
             now = 109.9
-            assert recover_next(jobs) is None
+            assert execution.recover_next() is None
             assert replacement.run_next() is None
 
             # На границе срока попытку может завершить только один из двух проверяющих.
             now = 110.0
-            recovery = recover_next(jobs)
+            recovery = execution.recover_next()
             assert recovery and recovery['retry_at'] == 112.0
-            assert recover_next(jobs) is None
+            assert execution.recover_next() is None
             assert replacement.run_next() is None
 
             now = 112.0
@@ -92,19 +117,21 @@ def test_bounded_retries_survive_restart(tmp_path: Path, snapshots: Path, code: 
             jobs.clock = lambda: now
             job_id = jobs.submit('media', 'upload', ALERT)
             jobs.prepare_next()
-            service = InvestigationService(jobs, model, reader)
+            execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+            service = InvestigationService(execution, model, reader)
             first = service.run_next()
             assert first and first['retry_at'] == 101.0
 
         with open_jobs(tmp_path) as jobs:
             jobs.clock = lambda: now
-            service = InvestigationService(jobs, model, reader)
+            execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+            service = InvestigationService(execution, model, reader)
             assert service.run_next() is None
 
             # Даже первый неудавшийся вызов закрепляет режим и имя модели.
             now = 101.0
             with pytest.raises(JobError, match='original model'):
-                InvestigationService(jobs, Simulator(), reader).run_next()
+                InvestigationService(execution, Simulator(), reader).run_next()
             second = service.run_next()
             assert second and second['retry_at'] == 103.0
 
@@ -130,7 +157,8 @@ def test_no_retry_after_permanent_failure_or_limit(tmp_path: Path, snapshots: Pa
     transport = httpx.MockTransport(lambda _: httpx.Response(code))
     with open_jobs(tmp_path) as jobs, httpx.Client(transport=transport) as client:
         model = ChatModel(client, 'https://example.invalid', 'fixture')
-        service = InvestigationService(jobs, model, partial(read_source, snapshots))
+        execution = ExecutionService(jobs.sessions)
+        service = InvestigationService(execution, model, partial(read_source, snapshots))
         job_id = jobs.submit('media', 'upload', ALERT, max_attempts=limit)
         jobs.prepare_next()
         service.run_next()
@@ -138,17 +166,19 @@ def test_no_retry_after_permanent_failure_or_limit(tmp_path: Path, snapshots: Pa
         status = jobs.status(job_id)
         assert status.status == JobStatus.FAILED
         assert status.steps[-1].attempts == 1
-        assert not jobs.has_pending_attempts()
+        assert not execution.has_pending_attempts()
 
 
 def test_deadline_during_backoff(tmp_path: Path, snapshots: Path) -> None:
     """Очередь обслуживает соседей во время паузы и не запускает повтор за дедлайном."""
     transport = httpx.MockTransport(lambda _: httpx.Response(503))
     with open_jobs(tmp_path) as jobs, httpx.Client(transport=transport) as client:
-        jobs.clock = lambda: 100.0
-        jobs.policy = RetryPolicy(delay_seconds=30)
+        now = 100.0
+        jobs.clock = lambda: now
+        policy = RetryPolicy(delay_seconds=30)
+        execution = ExecutionService(jobs.sessions, policy=policy, clock=jobs.clock)
         model = ChatModel(client, 'https://example.invalid', 'fixture')
-        service = InvestigationService(jobs, model, partial(read_source, snapshots))
+        service = InvestigationService(execution, model, partial(read_source, snapshots))
         job_id = jobs.submit('media', 'first', ALERT, timeout=5)
         jobs.prepare_next()
         service.run_next()
@@ -158,7 +188,7 @@ def test_deadline_during_backoff(tmp_path: Path, snapshots: Path) -> None:
         ready = service.run_next()
         assert ready and ready['job_id'] == other
 
-        jobs.clock = lambda: 105.0
+        now = 105.0
         assert service.run_next()
         status = jobs.status(job_id)
         assert status.status == JobStatus.TIMED_OUT
@@ -180,10 +210,11 @@ def test_lease_expires_before_worker_saves_answer(tmp_path: Path, snapshots: Pat
 
     with open_jobs(tmp_path) as jobs:
         jobs.clock = lambda: now
-        jobs.policy = RetryPolicy(lease_seconds=10)
+        policy = RetryPolicy(lease_seconds=10)
+        execution = ExecutionService(jobs.sessions, policy=policy, clock=jobs.clock)
         job_id = jobs.submit('media', 'late', ALERT, max_attempts=1)
         jobs.prepare_next()
-        service = InvestigationService(jobs, LateModel(), partial(read_source, snapshots))
+        service = InvestigationService(execution, LateModel(), partial(read_source, snapshots))
         service.run_next()
 
         # Ответ пришёл, но пользоваться им и ставить чтение в очередь уже нельзя.
@@ -193,4 +224,4 @@ def test_lease_expires_before_worker_saves_answer(tmp_path: Path, snapshots: Pat
         step = status.steps[-1]
         assert step.history[0].status == AttemptStatus.EXPIRED
         assert step.result and 'action' not in step.result
-        assert recover_next(jobs) is None
+        assert execution.recover_next() is None

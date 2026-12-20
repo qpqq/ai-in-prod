@@ -13,6 +13,7 @@ from incident_investigator.bootstrap import open_jobs
 from incident_investigator.http.chat import ChatModel
 from incident_investigator.schemas.alert import SearchWindow
 from incident_investigator.schemas.enums import Action, JobStatus, StepName
+from incident_investigator.services.execution import ExecutionService
 from incident_investigator.services.investigation.context import Context
 from incident_investigator.services.investigation.service import InvestigationService
 from incident_investigator.services.investigation.simulator import Simulator
@@ -25,7 +26,8 @@ UPLOAD = json.loads(Path('scenarios/upload.json').read_text())
 def test_disk_failure_needs_only_two_reads(tmp_path: Path, snapshots: Path) -> None:
     """Для заполненного диска модель не запрашивает историю выпуска."""
     with open_jobs(tmp_path) as jobs:
-        investigation = InvestigationService(jobs, Simulator(), partial(read_source, snapshots))
+        execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+        investigation = InvestigationService(execution, Simulator(), partial(read_source, snapshots))
         job_id = jobs.submit('media', 'upload', UPLOAD)
         jobs.prepare_next()
 
@@ -56,7 +58,8 @@ def test_unconfirmed_configuration(tmp_path: Path, snapshots: Path, bad_config: 
                 return bad_config
             return read_source(snapshots, window, action, args)
 
-        investigation = InvestigationService(jobs, Simulator(), read)
+        execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+        investigation = InvestigationService(execution, Simulator(), read)
         for _ in range(13):
             assert investigation.run_next() is not None
 
@@ -77,7 +80,8 @@ def test_late_response_cannot_create_a_new_step(tmp_path: Path, snapshots: Path)
 
         calls = iter((14.0, 15.0))
         jobs.clock = lambda: next(calls, 15.0)
-        investigation = InvestigationService(jobs, Simulator(), partial(read_source, snapshots))
+        execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+        investigation = InvestigationService(execution, Simulator(), partial(read_source, snapshots))
 
         result = investigation.run_next()
 
@@ -99,7 +103,8 @@ def test_invalid_action_fails_without_reading_files(tmp_path: Path, snapshots: P
     with open_jobs(tmp_path) as jobs:
         job_id = jobs.submit('team', 'key', PAYMENT)
         jobs.prepare_next()
-        investigation = InvestigationService(jobs, InvalidSimulator(), partial(read_source, snapshots))
+        execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+        investigation = InvestigationService(execution, InvalidSimulator(), partial(read_source, snapshots))
 
         result = investigation.run_next()
 
@@ -139,7 +144,8 @@ def test_http_usage_is_persisted_separately(tmp_path: Path, snapshots: Path) -> 
 
     with open_jobs(tmp_path) as jobs, httpx.Client(transport=httpx.MockTransport(respond)) as client:
         model = ChatModel(client, 'https://example.invalid', 'fixture')
-        investigation = InvestigationService(jobs, model, partial(read_source, snapshots))
+        execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+        investigation = InvestigationService(execution, model, partial(read_source, snapshots))
 
         job_id = jobs.submit('media', 'upload', UPLOAD)
         jobs.prepare_next()

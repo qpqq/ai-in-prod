@@ -10,12 +10,12 @@ from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
 
-from incident_investigator.bootstrap import open_investigation, open_jobs, open_status_page, open_status_page_client
+from incident_investigator.bootstrap import open_jobs, open_status_page, open_status_page_client, open_worker
 from incident_investigator.http import DEFAULT_PORT
 from incident_investigator.schemas.enums import EventType, ModelMode
 from incident_investigator.services.events import EventService
 from incident_investigator.services.jobs import DEFAULT_TIMEOUT_SECONDS, JobError, JobService
-from incident_investigator.services.publication import PublicationService, StatusPageError
+from incident_investigator.services.publication import StatusPageError
 from incident_investigator.services.retry import (
     DEFAULT_LEASE_SECONDS,
     DEFAULT_MAX_ATTEMPTS,
@@ -23,7 +23,6 @@ from incident_investigator.services.retry import (
     RetryPolicy,
 )
 from incident_investigator.services.storage import StorageCheckError, check_storage
-from incident_investigator.worker import run_worker
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -133,13 +132,12 @@ def main(
 
             elif args.command == 'worker':
                 try:
-                    jobs.policy = RetryPolicy(args.lease_seconds, args.retry_delay)
+                    policy = RetryPolicy(lease_seconds=args.lease_seconds, delay_seconds=args.retry_delay)
                 except ValueError as exc:
                     parser.error(str(exc))
 
-                with open_investigation(jobs, args.mode) as investigation, open_status_page_client() as client:
-                    publication = PublicationService(jobs, client.publish)
-                    run_worker(jobs, investigation, publication, once=args.once, drain=args.drain, emit=_emit)
+                with open_worker(jobs, args.mode, policy) as worker:
+                    worker.run(once=args.once, drain=args.drain, emit=_emit)
 
     except StorageCheckError as exc:
         parser.exit(1, f'Storage check failed for {args.data_dir}: {exc}\n')

@@ -16,6 +16,7 @@ from incident_investigator.schemas.enums import EventOutcome, EventType, JobStat
 from incident_investigator.schemas.jobs import EventReceipt
 from incident_investigator.schemas.notice import Notice
 from incident_investigator.services.events import EventService
+from incident_investigator.services.execution import ExecutionService
 from incident_investigator.services.investigation.service import InvestigationService
 from incident_investigator.services.investigation.simulator import Simulator
 from incident_investigator.services.investigation.sources import read_source
@@ -27,7 +28,8 @@ ALERT = json.loads(Path('scenarios/upload.json').read_text())
 
 def _draft(jobs: JobService, snapshots: Path, job_id: int) -> str:
     """Довести заявку до ожидания теми же шагами, что выполняет воркер."""
-    investigation = InvestigationService(jobs, Simulator(), partial(read_source, snapshots))
+    execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+    investigation = InvestigationService(execution, Simulator(), partial(read_source, snapshots))
     jobs.prepare_next()
     while investigation.run_next():
         pass
@@ -165,7 +167,8 @@ def test_unconfirmed_publication(tmp_path: Path, waiting: str) -> None:
             jobs.submit('media', 'next', ALERT)
             raise StatusPageError('Delivery unconfirmed')
 
-        result = PublicationService(jobs, fail).run_next()
+        execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+        result = PublicationService(execution, fail).run_next()
         assert result and result['status'] == JobStatus.FAILED
 
         status = jobs.status(1)
@@ -184,7 +187,8 @@ def test_expired_publication(tmp_path: Path, waiting: str) -> None:
             """Запретить внешний эффект после срока."""
             pytest.fail('Unexpected publication')
 
-        result = PublicationService(jobs, unexpected).run_next()
+        execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+        result = PublicationService(execution, unexpected).run_next()
         assert result and result['status'] == JobStatus.TIMED_OUT
         assert result['attempts'] == 0
 
@@ -192,15 +196,18 @@ def test_expired_publication(tmp_path: Path, waiting: str) -> None:
 def test_late_publication_receipt(tmp_path: Path, waiting: str) -> None:
     """Поздний ответ сохраняет номер внешней записи вместе с фактом просрочки."""
     with open_jobs(tmp_path) as jobs:
-        jobs.clock = lambda: 104.0
+        now = 104.0
+        jobs.clock = lambda: now
         EventService(jobs).submit(1, 'approved', EventType.APPROVE, waiting)
 
         def acknowledge(_key: str, _notice: Notice) -> int:
             """Перенести время на границу срока уже после отправки запроса."""
-            jobs.clock = lambda: 105.0
+            nonlocal now
+            now = 105.0
             return 17
 
-        result = PublicationService(jobs, acknowledge).run_next()
+        execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+        result = PublicationService(execution, acknowledge).run_next()
         assert result and result['status'] == JobStatus.TIMED_OUT
 
         status = jobs.status(1)

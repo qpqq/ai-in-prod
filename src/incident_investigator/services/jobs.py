@@ -23,7 +23,7 @@ from incident_investigator.schemas.notice import Notice
 
 from .notices import COMPONENTS
 from .receipts import event_receipt
-from .retry import DEFAULT_MAX_ATTEMPTS, MAX_ATTEMPTS, RetryPolicy
+from .retry import DEFAULT_MAX_ATTEMPTS, MAX_ATTEMPTS
 
 DEFAULT_TIMEOUT_SECONDS = 15 * 60
 MAX_TIMEOUT_SECONDS = 2**31 - 1
@@ -42,12 +42,10 @@ class JobService:
         sessions: sessionmaker[Session],
         *,
         clock: Callable[[], float] = time.time,
-        policy: RetryPolicy | None = None,
     ) -> None:
         """Получить фабрику сессий и источник времени в секундах Unix."""
         self.sessions = sessions
         self.clock = clock
-        self.policy = policy or RetryPolicy()
 
     def submit(
         self,
@@ -178,11 +176,6 @@ class JobService:
             finished_at=step.finished_at,
             result=step.result,
         )
-
-    def has_pending_attempts(self) -> bool:
-        """Проверить, осталась ли работа, которая возобновится без ответа человека."""
-        with transaction(self.sessions) as session:
-            return AttemptManager(session).has_pending()
 
     def expire_waiter(self) -> dict[str, object] | None:
         """Закрыть просроченное ожидание даже без нового события от инженера."""
