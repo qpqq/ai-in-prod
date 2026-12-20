@@ -21,159 +21,162 @@ IDENTIFIER = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
 LOG_START = re.compile(r'^(\d{4}-\d\d-\d\dT\S+) ([A-Z]+) ', re.MULTILINE)
 
 
-def _text(root: Path, path: Path) -> str:
-    """Читать только файлы текущего набора, учитывая символьные ссылки и размер."""
-    if not path.resolve().is_relative_to(root):
-        raise InvestigationError('Invalid source path')
+class _Snapshot:
+    """Чтение одного набора телеметрии в границах сохранённого окна расследования."""
 
-    with path.open('rb') as stream:
-        data = stream.read(MAX_FILE_BYTES + 1)
-    if len(data) > MAX_FILE_BYTES:
-        raise InvestigationError('Source exceeds the file size limit')
+    def __init__(self, root: Path, window: SearchWindow) -> None:
+        """Проверить идентификаторы до подстановки в пути и шаблоны имён файлов."""
+        if not IDENTIFIER.fullmatch(window.dataset) or not IDENTIFIER.fullmatch(window.service):
+            raise InvestigationError('Invalid dataset or service')
 
-    return data.decode('utf-8')
+        path = root / window.dataset
+        directory = path.resolve()
+        if not directory.is_relative_to(root.resolve()) or path.is_symlink():
+            raise InvestigationError('Invalid dataset path')
 
+        self.directory = directory
+        self.window = window
 
-def _logs(root: Path, service: str, start: datetime, end: datetime, args: dict[str, Any]) -> dict[str, Any]:
-    """Посчитать все совпадения и вернуть последние записи со ссылками на файлы."""
-    if 'minutes' in args:
-        start = max(start, end - timedelta(minutes=args['minutes']))
+    def query(self, action: Action, args: dict[str, Any]) -> dict[str, Any]:
+        """Выбрать инструмент, сохраняя исходные границы чтения для каждого запроса."""
+        if action == Action.LOGS:
+            return self._logs(args)
 
-    paths = sorted((root / 'logs').glob(f'{service}-[0-9][0-9].log'))
-    if len(paths) > MAX_LOG_FILES:
-        raise InvestigationError('Too many log files')
+        if action in (Action.LIST_METRICS, Action.METRICS):
+            return self._metrics(args.get('names'))
 
-    matches = []
-    for path in paths:
-        body = _text(root, path)
-        records = list(LOG_START.finditer(body))
+        if action == Action.DEPLOYMENTS:
+            releases = self._deployments()
+            return {'releases': releases} if releases else {}
 
-        # Ищем подстроку во всём исключении. Название ошибки обычно находится в последней строке.
-        for index, record in enumerate(records):
-            if 'level' in args and record[2] != args['level']:
+        if action == Action.CONFIG:
+            return self._config(args['before'], args['after'])
+
+        raise InvestigationError('Unknown tool')
+
+    def _text(self, path: Path) -> str:
+        """Читать только файлы текущего набора, учитывая символьные ссылки и размер."""
+        if not path.resolve().is_relative_to(self.directory):
+            raise InvestigationError('Invalid source path')
+
+        with path.open('rb') as stream:
+            data = stream.read(MAX_FILE_BYTES + 1)
+        if len(data) > MAX_FILE_BYTES:
+            raise InvestigationError('Source exceeds the file size limit')
+
+        return data.decode('utf-8')
+
+    def _logs(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Посчитать все совпадения и вернуть последние записи со ссылками на файлы."""
+        start, end = self.window.start, self.window.end
+        if 'minutes' in args:
+            start = max(start, end - timedelta(minutes=args['minutes']))
+
+        paths = sorted((self.directory / 'logs').glob(f'{self.window.service}-[0-9][0-9].log'))
+        if len(paths) > MAX_LOG_FILES:
+            raise InvestigationError('Too many log files')
+
+        matches = []
+        for path in paths:
+            body = self._text(path)
+            records = list(LOG_START.finditer(body))
+
+            # Ищем подстроку во всём исключении. Название ошибки обычно находится в последней строке.
+            for index, record in enumerate(records):
+                if 'level' in args and record[2] != args['level']:
+                    continue
+
+                at = datetime.fromisoformat(record[1])
+                if not start <= at <= end:
+                    continue
+
+                stop = records[index + 1].start() if index + 1 < len(records) else len(body)
+                entry = body[record.start() : stop].rstrip()
+                if args['contains'] in entry.casefold():
+                    matches.append((at, path.name, entry))
+
+        # Сначала объединяем реплики. Иначе первые три записи могли бы прийти с одного инстанса.
+        if not matches:
+            return {}
+
+        samples = [{'file': name, 'entry': entry} for _, name, entry in sorted(matches)[-args['limit'] :]]
+        return {'matches': len(matches), 'samples': samples}
+
+    def _metrics(self, names: list[str] | None) -> dict[str, Any]:
+        """Выбрать только наблюдаемые в окне ряды. Каталог не раскрывает их значений."""
+        matrix = json.loads(self._text(self.directory / 'metrics.json'))['data']['result']
+        lower, upper = self.window.start.timestamp(), self.window.end.timestamp()
+        series = {}
+
+        for row in matrix:
+            labels = row['metric']
+            name = labels['__name__']
+            if labels['service'] != self.window.service or (names is not None and name not in names):
                 continue
 
-            at = datetime.fromisoformat(record[1])
-            if not start <= at <= end:
+            # В каталог попадут только ряды с хотя бы одной точкой в окне алерта.
+            values = [[ts, value] for ts, value in row['values'] if lower <= ts <= upper]
+            if not values:
                 continue
 
-            stop = records[index + 1].start() if index + 1 < len(records) else len(body)
-            entry = body[record.start() : stop].rstrip()
-            if args['contains'] in entry.casefold():
-                matches.append((at, path.name, entry))
+            # На стенде один ряд на имя. Нельзя молча затереть данные другой реплики.
+            if name in series:
+                raise InvestigationError('Ambiguous metric series')
 
-    # Сначала объединяем реплики. Иначе первые три записи могли бы прийти с одного инстанса.
-    if not matches:
-        return {}
+            series[name] = {'labels': labels, 'values': values}
 
-    samples = [{'file': name, 'entry': entry} for _, name, entry in sorted(matches)[-args['limit'] :]]
-    return {'matches': len(matches), 'samples': samples}
+        if not series:
+            return {}
 
+        return {'names': sorted(series)} if names is None else {'series': series}
 
-def _metrics(root: Path, service: str, start: datetime, end: datetime, names: list[str] | None) -> dict[str, Any]:
-    """Выбрать только наблюдаемые в окне ряды. Каталог не раскрывает их значений."""
-    matrix = json.loads(_text(root, root / 'metrics.json'))['data']['result']
-    lower, upper = start.timestamp(), end.timestamp()
-    series = {}
+    def _deployments(self) -> list[dict[str, Any]]:
+        """Ограничить общий журнал CI завершившимися выпусками нужного сервиса."""
+        releases = []
 
-    for row in matrix:
-        labels = row['metric']
-        name = labels['__name__']
-        if labels['service'] != service or (names is not None and name not in names):
-            continue
+        for line in self._text(self.directory / 'deployments.jsonl').splitlines():
+            item = json.loads(line)
 
-        # В каталог попадут только ряды с хотя бы одной точкой в окне алерта.
-        values = [[ts, value] for ts, value in row['values'] if lower <= ts <= upper]
-        if not values:
-            continue
+            # Журнал CI общий для нескольких сервисов. Фильтруем его до ограничения выдачи.
+            if item['service'] != self.window.service:
+                continue
+            if not self.window.start <= datetime.fromisoformat(item['finished_at']) <= self.window.end:
+                continue
 
-        # На стенде один ряд на имя. Нельзя молча затереть данные другой реплики.
-        if name in series:
-            raise InvestigationError('Ambiguous metric series')
+            if (
+                item['status'] not in list(DeploymentStatus)
+                or not REVISION.fullmatch(item['revision'])
+                or not REVISION.fullmatch(item['previous_revision'])
+            ):
+                raise InvestigationError('Invalid deployment record')
 
-        series[name] = {'labels': labels, 'values': values}
+            releases.append(item)
 
-    if not series:
-        return {}
+        return sorted(releases, key=lambda item: item['finished_at'], reverse=True)[:MAX_RELEASES]
 
-    return {'names': sorted(series)} if names is None else {'series': series}
-
-
-def _deployments(root: Path, service: str, start: datetime, end: datetime) -> list[dict[str, Any]]:
-    """Ограничить общий журнал CI завершившимися выпусками нужного сервиса."""
-    releases = []
-
-    for line in _text(root, root / 'deployments.jsonl').splitlines():
-        item = json.loads(line)
-
-        # Журнал CI общий для нескольких сервисов. Фильтруем его до ограничения выдачи.
-        if item['service'] != service or not start <= datetime.fromisoformat(item['finished_at']) <= end:
-            continue
-
-        if (
-            item['status'] not in list(DeploymentStatus)
-            or not REVISION.fullmatch(item['revision'])
-            or not REVISION.fullmatch(item['previous_revision'])
+    def _config(self, before: str, after: str) -> dict[str, str]:
+        """Построить diff двух ревизий из доступной истории релизов."""
+        # Между выбором действия и чтением мог смениться процесс или снимок.
+        # Повторно проверяем принадлежность обеих ревизий сервису и окну алерта.
+        if not any(
+            release['status'] == DeploymentStatus.SUCCESS
+            and (release['previous_revision'], release['revision']) == (before, after)
+            for release in self._deployments()
         ):
-            raise InvestigationError('Invalid deployment record')
+            return {}
 
-        releases.append(item)
+        old = self._text(self.directory / 'configs' / f'{before}.yaml')
+        new = self._text(self.directory / 'configs' / f'{after}.yaml')
 
-    return sorted(releases, key=lambda item: item['finished_at'], reverse=True)[:MAX_RELEASES]
-
-
-def _config(
-    root: Path,
-    releases: list[dict[str, Any]],
-    before: str,
-    after: str,
-) -> dict[str, str]:
-    """Построить diff двух ревизий из доступной истории релизов."""
-    # Между выбором действия и чтением мог смениться процесс или снимок.
-    # Повторно проверяем принадлежность обеих ревизий сервису и окну алерта.
-    if not any(
-        release['status'] == DeploymentStatus.SUCCESS
-        and (release['previous_revision'], release['revision']) == (before, after)
-        for release in releases
-    ):
-        return {}
-
-    old = _text(root, root / 'configs' / f'{before}.yaml')
-    new = _text(root, root / 'configs' / f'{after}.yaml')
-
-    diff = unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True), fromfile=before, tofile=after)
-    return {'diff': ''.join(diff)}
+        diff = unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True), fromfile=before, tofile=after)
+        return {'diff': ''.join(diff)}
 
 
 def read_source(root: Path, window: SearchWindow, action: Action, args: dict[str, Any]) -> dict[str, Any]:
-    """Выполнить один проверенный запрос. Если источник недоступен, вернуть пустой ответ."""
-    dataset, service = window.dataset, window.service
-    if not IDENTIFIER.fullmatch(dataset) or not IDENTIFIER.fullmatch(service):
-        raise InvestigationError('Invalid dataset or service')
-
+    """Выполнить один проверенный запрос. Отсутствующий файл даёт пустой ответ."""
     try:
-        directory = (root / dataset).resolve()
-        if not directory.is_relative_to(root.resolve()) or (root / dataset).is_symlink():
-            raise InvestigationError('Invalid dataset path')
-
-        start, end = window.start, window.end
-
-        if action == Action.LOGS:
-            data = _logs(directory, service, start, end, args)
-
-        elif action in (Action.LIST_METRICS, Action.METRICS):
-            data = _metrics(directory, service, start, end, args.get('names'))
-
-        elif action == Action.DEPLOYMENTS:
-            releases = _deployments(directory, service, start, end)
-            data = {'releases': releases} if releases else {}
-
-        elif action == Action.CONFIG:
-            releases = _deployments(directory, service, start, end)
-            data = _config(directory, releases, args['before'], args['after'])
-
-        else:
-            raise InvestigationError('Unknown tool')
+        # Каждый шаг восстанавливает границы из своей заявки, даже при смене воркера.
+        data = _Snapshot(root, window).query(action, args)
 
         # Этот же ответ попадёт в SQLite и во все последующие запросы к модели.
         if len(json.dumps(data).encode()) > MAX_RESULT_BYTES:

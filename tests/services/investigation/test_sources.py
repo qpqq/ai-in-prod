@@ -53,6 +53,22 @@ def test_select_metrics(snapshots: Path) -> None:
     assert not read_source(snapshots, WINDOW, Action.METRICS, {'names': ['absent']})
 
 
+def test_metrics_respect_each_search_window(snapshots: Path) -> None:
+    """Соседние расследования одного снимка могут иметь разные сервисы и интервалы."""
+    args = {'names': ['db_pool_size']}
+    narrow = replace(WINDOW, start=WINDOW.end)
+
+    # На границе интервала остаётся одна точка. Соседний сервис её не видит.
+    data = read_source(snapshots, narrow, Action.METRICS, args)
+    values = data['series']['db_pool_size']['values']
+    assert [ts for ts, _ in values] == [WINDOW.end.timestamp()]
+    assert not read_source(snapshots, replace(narrow, service='other'), Action.METRICS, args)
+
+    # Следующий запрос с исходным окном снова захватывает все точки.
+    full = read_source(snapshots, WINDOW, Action.METRICS, args)
+    assert len(full['series']['db_pool_size']['values']) == 16
+
+
 def test_deployment_scope(snapshots: Path) -> None:
     """Из смешанного журнала выдаётся только релиз сервиса в интервале расследования."""
     data = read_source(snapshots, WINDOW, Action.DEPLOYMENTS, {})
