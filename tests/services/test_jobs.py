@@ -12,7 +12,7 @@ from incident_investigator.bootstrap import open_jobs
 from incident_investigator.db.managers.step import StepManager
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
-from incident_investigator.schemas.enums import JobStatus, StepName, StepStatus
+from incident_investigator.schemas.execution import JobStatus, StepName, StepStatus
 from incident_investigator.services.jobs import JobError, JobService
 
 ALERT = json.loads(Path('scenarios/payment.json').read_text(encoding='utf-8'))

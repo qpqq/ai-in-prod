@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from incident_investigator.db.tables.event import Event
-from incident_investigator.schemas.enums import EventOutcome, EventType
+from incident_investigator.schemas.events import EventOutcome, EventType
 
 
 class EventManager:

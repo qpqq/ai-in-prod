@@ -4,8 +4,7 @@ from dataclasses import asdict, replace
 
 import pytest
 
-from incident_investigator.schemas.enums import Action
-from incident_investigator.schemas.investigation import DraftDecision, Observation, ToolQuery
+from incident_investigator.schemas.investigation import Action, DraftDecision, Observation, ToolQuery
 from incident_investigator.services.investigation.context import (
     MAX_READS,
     Context,

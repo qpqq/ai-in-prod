@@ -1,7 +1,6 @@
 """Подготовка публичного текста до согласования с инженером."""
 
-from incident_investigator.schemas.enums import Component, IncidentStatus
-from incident_investigator.schemas.notice import Notice
+from incident_investigator.schemas.notice import Component, IncidentStatus, Notice
 
 # Компонент назначает приложение. Даже при пустой выборке логов известен источник алерта.
 COMPONENTS = {'payment-service': Component.PAYMENTS, 'upload-service': Component.FILE_UPLOADS}

@@ -6,7 +6,7 @@ import pytest
 
 from incident_investigator.bootstrap import open_jobs, open_worker
 from incident_investigator.http.chat import ChatModel
-from incident_investigator.schemas.enums import ModelMode
+from incident_investigator.schemas.investigation import ModelMode
 from incident_investigator.services.jobs import JobError
 from incident_investigator.services.retry import RetryPolicy
 

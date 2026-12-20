@@ -1,10 +1,28 @@
 """Проверенные решения и результаты инструментов внутри расследования."""
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
-from .enums import Action
 from .notice import Notice
+
+
+class ModelMode(StrEnum):
+    """Явный выбор реализации при запуске воркера."""
+
+    SIMULATED = 'simulated'
+    HTTP = 'http'
+
+
+class Action(StrEnum):
+    """Доступные решения. Публикацией управляет отдельный процесс согласования."""
+
+    LOGS = 'search_logs'
+    LIST_METRICS = 'list_metrics'
+    METRICS = 'query_metrics'
+    DEPLOYMENTS = 'list_deployments'
+    CONFIG = 'diff_config'
+    DRAFT = 'draft'
 
 
 @dataclass(frozen=True)

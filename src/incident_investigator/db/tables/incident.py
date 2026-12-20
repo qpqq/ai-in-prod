@@ -2,7 +2,7 @@
 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from incident_investigator.schemas.enums import Component, IncidentStatus
+from incident_investigator.schemas.notice import Component, IncidentStatus
 
 from . import enum_type
 

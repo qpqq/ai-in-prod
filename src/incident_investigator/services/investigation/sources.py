@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from incident_investigator.schemas.alert import SearchWindow
-from incident_investigator.schemas.enums import Action, DeploymentStatus
+from incident_investigator.schemas.investigation import Action
+from incident_investigator.schemas.telemetry import DeploymentStatus
 
 from .context import REVISION, InvestigationError
 

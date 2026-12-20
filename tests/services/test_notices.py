@@ -2,8 +2,7 @@
 
 import pytest
 
-from incident_investigator.schemas.enums import Component, IncidentStatus
-from incident_investigator.schemas.notice import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS
+from incident_investigator.schemas.notice import MAX_MESSAGE_CHARS, MAX_TITLE_CHARS, Component, IncidentStatus
 from incident_investigator.services.notices import prepare_notice
 
 

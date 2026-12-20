@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from incident_investigator.schemas.alert import LOOKBACK_MINUTES, Alert, SearchWindow
-from incident_investigator.schemas.enums import Action, DeploymentStatus, LogLevel, ModelMode
-from incident_investigator.schemas.investigation import Draft, DraftDecision, Observation, ToolQuery
+from incident_investigator.schemas.investigation import Action, Draft, DraftDecision, ModelMode, Observation, ToolQuery
+from incident_investigator.schemas.telemetry import DeploymentStatus, LogLevel
 from incident_investigator.services.notices import prepare_notice
 from incident_investigator.services.retry import CallError
 

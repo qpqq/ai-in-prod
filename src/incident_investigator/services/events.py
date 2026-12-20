@@ -9,8 +9,8 @@ from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.event import Event
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
-from incident_investigator.schemas.enums import EventOutcome, EventType, JobStatus, StepName, StepStatus
-from incident_investigator.schemas.jobs import EventReceipt
+from incident_investigator.schemas.events import EventOutcome, EventReceipt, EventType
+from incident_investigator.schemas.execution import JobStatus, StepName, StepStatus
 
 from .jobs import JobError, JobService
 from .receipts import event_receipt

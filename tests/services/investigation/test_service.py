@@ -12,7 +12,8 @@ import pytest
 from incident_investigator.bootstrap import open_jobs
 from incident_investigator.http.chat import ChatModel
 from incident_investigator.schemas.alert import SearchWindow
-from incident_investigator.schemas.enums import Action, JobStatus, StepName
+from incident_investigator.schemas.execution import JobStatus, StepName
+from incident_investigator.schemas.investigation import Action
 from incident_investigator.services.execution import ExecutionService
 from incident_investigator.services.investigation.context import Context
 from incident_investigator.services.investigation.service import InvestigationService

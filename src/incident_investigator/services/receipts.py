@@ -1,7 +1,7 @@
 """Общее представление решения в ответе отправителю и в истории заявки."""
 
 from incident_investigator.db.tables.event import Event
-from incident_investigator.schemas.jobs import EventReceipt
+from incident_investigator.schemas.events import EventReceipt
 
 
 def event_receipt(event: Event) -> EventReceipt:

@@ -3,7 +3,8 @@
 from sqlalchemy import ForeignKey, Index
 from sqlalchemy.orm import Mapped, mapped_column
 
-from incident_investigator.schemas.enums import AttemptStatus, ModelMode
+from incident_investigator.schemas.execution import AttemptStatus
+from incident_investigator.schemas.investigation import ModelMode
 
 from . import Base, enum_type
 

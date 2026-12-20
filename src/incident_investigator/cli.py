@@ -12,7 +12,8 @@ from pathlib import Path
 
 from incident_investigator.bootstrap import open_jobs, open_status_page, open_status_page_client, open_worker
 from incident_investigator.http import DEFAULT_PORT
-from incident_investigator.schemas.enums import EventType, ModelMode
+from incident_investigator.schemas.events import EventType
+from incident_investigator.schemas.investigation import ModelMode
 from incident_investigator.services.events import EventService
 from incident_investigator.services.jobs import DEFAULT_TIMEOUT_SECONDS, JobError, JobService
 from incident_investigator.services.publication import StatusPageError

@@ -3,7 +3,8 @@
 from sqlalchemy import JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
-from incident_investigator.schemas.enums import EventOutcome, EventType, JobStatus
+from incident_investigator.schemas.events import EventOutcome, EventType
+from incident_investigator.schemas.execution import JobStatus
 
 from . import Base, enum_type
 

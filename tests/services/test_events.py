@@ -12,8 +12,8 @@ import pytest
 from incident_investigator.bootstrap import open_jobs
 from incident_investigator.db.managers.event import EventManager
 from incident_investigator.db.tables.event import Event
-from incident_investigator.schemas.enums import EventOutcome, EventType, JobStatus
-from incident_investigator.schemas.jobs import EventReceipt
+from incident_investigator.schemas.events import EventOutcome, EventReceipt, EventType
+from incident_investigator.schemas.execution import JobStatus
 from incident_investigator.schemas.notice import Notice
 from incident_investigator.services.events import EventService
 from incident_investigator.services.execution import ExecutionService

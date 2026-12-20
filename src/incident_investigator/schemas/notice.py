@@ -2,8 +2,7 @@
 
 import re
 from dataclasses import dataclass
-
-from .enums import Component, IncidentStatus
+from enum import StrEnum
 
 MAX_TITLE_CHARS = 100
 MAX_MESSAGE_CHARS = 400
@@ -14,6 +13,19 @@ UNSUITABLE = re.compile(
     r'database|deployment|rollback|resolved|identified|fixed|restored|recovered|monitoring)\b|-service\b',
     re.IGNORECASE,
 )
+
+
+class Component(StrEnum):
+    """Публичные названия функций платформы, независимые от имён внутренних сервисов."""
+
+    PAYMENTS = 'payments'
+    FILE_UPLOADS = 'file_uploads'
+
+
+class IncidentStatus(StrEnum):
+    """Пока стенд принимает только первое уведомление о расследовании."""
+
+    INVESTIGATING = 'investigating'
 
 
 @dataclass(frozen=True)

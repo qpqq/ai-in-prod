@@ -16,9 +16,16 @@ from incident_investigator.db.tables.attempt import Attempt
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.schemas.alert import Alert, SearchWindow
-from incident_investigator.schemas.enums import AttemptStatus, JobStatus, StepName, StepStatus
+from incident_investigator.schemas.execution import (
+    AttemptDetails,
+    AttemptStatus,
+    JobStatus,
+    StepDetails,
+    StepName,
+    StepStatus,
+)
 from incident_investigator.schemas.investigation import Draft
-from incident_investigator.schemas.jobs import AttemptDetails, JobDetails, StepDetails
+from incident_investigator.schemas.jobs import JobDetails
 from incident_investigator.schemas.notice import Notice
 
 from .notices import COMPONENTS

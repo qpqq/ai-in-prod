@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from incident_investigator.schemas.alert import SearchWindow
-from incident_investigator.schemas.enums import Action
+from incident_investigator.schemas.investigation import Action
 from incident_investigator.services.investigation.context import InvestigationError
 from incident_investigator.services.investigation.sources import read_source
 

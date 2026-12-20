@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from incident_investigator.db.tables.job import Job
-from incident_investigator.schemas.enums import JobStatus
+from incident_investigator.schemas.execution import JobStatus
 
 
 class JobManager:

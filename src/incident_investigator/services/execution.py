@@ -14,7 +14,8 @@ from incident_investigator.db.sqlite import transaction
 from incident_investigator.db.tables.attempt import Attempt
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
-from incident_investigator.schemas.enums import AttemptStatus, JobStatus, ModelMode, StepName, StepStatus
+from incident_investigator.schemas.execution import AttemptStatus, JobStatus, StepName, StepStatus
+from incident_investigator.schemas.investigation import ModelMode
 
 from .jobs import JobError
 from .retry import RetryPolicy

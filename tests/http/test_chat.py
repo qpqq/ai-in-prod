@@ -7,8 +7,7 @@ import httpx
 import pytest
 
 from incident_investigator.http.chat import ChatModel
-from incident_investigator.schemas.enums import Action
-from incident_investigator.schemas.investigation import Observation, ToolQuery
+from incident_investigator.schemas.investigation import Action, Observation, ToolQuery
 from incident_investigator.services.investigation.context import (
     Context,
     InvestigationError,

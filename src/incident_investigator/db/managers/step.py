@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from incident_investigator.db.tables.attempt import Attempt
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
-from incident_investigator.schemas.enums import JobStatus, StepName, StepStatus
+from incident_investigator.schemas.execution import JobStatus, StepName, StepStatus
 
 
 class StepManager:

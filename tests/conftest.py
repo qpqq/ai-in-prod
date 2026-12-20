@@ -6,8 +6,7 @@ from pathlib import Path
 import pytest
 
 from incident_investigator.schemas.alert import Alert, SearchWindow
-from incident_investigator.schemas.enums import Action
-from incident_investigator.schemas.investigation import Observation
+from incident_investigator.schemas.investigation import Action, Observation
 from incident_investigator.services.investigation.context import Context
 from incident_investigator.telemetry.generator import generate
 

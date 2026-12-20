@@ -4,8 +4,7 @@ from dataclasses import asdict
 
 import pytest
 
-from incident_investigator.schemas.enums import Component, IncidentStatus
-from incident_investigator.schemas.notice import Notice
+from incident_investigator.schemas.notice import Component, IncidentStatus, Notice
 
 
 def test_receiver_never_rewrites_approved_notice() -> None:

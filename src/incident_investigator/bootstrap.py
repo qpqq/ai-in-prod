@@ -17,7 +17,7 @@ from incident_investigator.db.tables.incident import StatusPageBase
 from incident_investigator.http.chat import DEFAULT_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS, ChatModel
 from incident_investigator.http.client import DEFAULT_STATUS_PAGE_URL, STATUS_PAGE_TIMEOUT_SECONDS, StatusPageClient
 from incident_investigator.http.status_page import StatusPageServer
-from incident_investigator.schemas.enums import ModelMode
+from incident_investigator.schemas.investigation import ModelMode
 from incident_investigator.services.execution import ExecutionService
 from incident_investigator.services.investigation.service import InvestigationService
 from incident_investigator.services.investigation.simulator import Simulator

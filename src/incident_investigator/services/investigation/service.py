@@ -9,8 +9,8 @@ from incident_investigator.db.managers.step import StepManager
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.schemas.alert import Alert, SearchWindow
-from incident_investigator.schemas.enums import Action, StepName, StepStatus
-from incident_investigator.schemas.investigation import DraftDecision, Observation, ToolQuery
+from incident_investigator.schemas.execution import StepName, StepStatus
+from incident_investigator.schemas.investigation import Action, DraftDecision, Observation, ToolQuery
 
 from ..execution import ExecutionService, Lease
 from ..jobs import JobError

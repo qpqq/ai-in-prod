@@ -3,7 +3,7 @@
 from collections.abc import Callable
 
 from incident_investigator.db.managers.event import EventManager
-from incident_investigator.schemas.enums import StepName
+from incident_investigator.schemas.execution import StepName
 from incident_investigator.schemas.notice import Notice
 
 from .execution import ExecutionService
