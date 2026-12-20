@@ -1,0 +1,18 @@
+{
+  "runs": 5,
+  "alert": "scenarios/upload.json",
+  "seed": 42,
+  "mode": "simulated",
+  "model": "rules-v2",
+  "timeout_s": 60,
+  "max_attempts": 3,
+  "poll_s": 0.5,
+  "lease_seconds": 1.5,
+  "delay_seconds": 0.5,
+  "os": "Linux",
+  "arch": "aarch64",
+  "python": "3.15.3",
+  "sqlite": "3.46.1",
+  "sqlalchemy": "2.1.10",
+  "httpx": "0.29.0"
+}
