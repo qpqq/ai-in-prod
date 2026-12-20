@@ -31,6 +31,8 @@ def test_key_scope_and_replay(tmp_path: Path) -> None:
             jobs.submit('backend', 'key', ALERT | {'service': 'other'})
         with pytest.raises(JobError, match='different parameters'):
             jobs.submit('backend', 'key', ALERT, timeout=1)
+        with pytest.raises(JobError, match='different parameters'):
+            jobs.submit('backend', 'key', ALERT, max_attempts=1)
 
 
 def test_submission_rolls_back_without_first_step(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

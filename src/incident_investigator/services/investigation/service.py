@@ -13,7 +13,7 @@ from incident_investigator.schemas.alert import Alert, SearchWindow
 from incident_investigator.schemas.enums import Action, StepName, StepStatus
 from incident_investigator.schemas.investigation import DraftDecision, Observation, ToolQuery
 
-from ..execution import Attempt, finish, start
+from ..execution import Lease, finish, start
 from ..jobs import JobError, JobService
 from .context import (
     MAX_DECISIONS,
@@ -29,7 +29,7 @@ type Reader = Callable[[SearchWindow, Action, dict[str, Any]], dict[str, Any]]
 class Work:
     """Только данные, нужные для вызова. Сессия и ORM-объекты остаются в транзакции."""
 
-    attempt: Attempt
+    attempt: Lease
     context: Context
     pending: dict[str, object] | None
     decisions: int
@@ -82,14 +82,15 @@ class InvestigationService:
         """Восстановить контекст из завершённых шагов и закрепить текущую попытку."""
         with transaction(self.jobs.sessions, write=True) as session:
             steps = StepManager(session)
-            pair = steps.first_queued(StepName.INVESTIGATE, StepName.READ)
+            now = self.jobs.clock()
+            pair = steps.first_queued(now, StepName.INVESTIGATE, StepName.READ)
             if pair is None:
                 return None
 
             job, step = pair
             context, query, decisions = self._restore(job, steps.for_job(job.id))
 
-            attempt = start(job, step, self.jobs.clock())
+            attempt = start(session, job, step, now, self.jobs.policy, mode=self.model.mode, model=self.model.name)
             return Work(attempt, context, query, decisions)
 
     def _execute(self, work: Work) -> dict[str, object]:
@@ -136,9 +137,11 @@ class InvestigationService:
             return event
 
         # Сессия _claim уже закрыта. Даже долгий сетевой запрос не удерживает SQLite.
+        retryable = False
         try:
             result = self._execute(work)
         except InvestigationError as exc:
+            retryable = exc.retryable
             result = {'error': str(exc), 'mode': self.model.mode, 'model': self.model.name}
 
-        return {**event, **finish(self.jobs, work.attempt, result)}
+        return {**event, **finish(self.jobs, work.attempt, result, retryable=retryable)}

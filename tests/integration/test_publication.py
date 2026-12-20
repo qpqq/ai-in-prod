@@ -8,12 +8,15 @@ import sys
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
+from http import HTTPStatus
 from pathlib import Path
 from threading import Barrier, Thread
 
 import httpx
+import pytest
 
 from incident_investigator.bootstrap import open_status_page
+from incident_investigator.http.status_page import StatusPageHandler
 
 NOTICE = {
     'component': 'payments',
@@ -36,7 +39,10 @@ def _serve(directory: Path) -> Generator[str]:
             thread.join(timeout=5)
 
 
-def test_publish_after_restart(tmp_path: Path, snapshots: Path) -> None:
+@pytest.mark.parametrize('lose_ack', [False, True])
+def test_publish_after_restart(
+    tmp_path: Path, snapshots: Path, monkeypatch: pytest.MonkeyPatch, lose_ack: bool
+) -> None:
     """После остановки воркера и повтора решения у сервиса статуса остаётся только публичная часть."""
     executable = Path(sys.executable).with_name('investigator')
     env = os.environ | {'INCIDENT_DATA_DIR': str(tmp_path / 'queue'), 'INCIDENT_SNAPSHOTS': str(snapshots)}
@@ -60,11 +66,32 @@ def test_publish_after_restart(tmp_path: Path, snapshots: Path) -> None:
     assert receipt['status'] == 'QUEUED'
     assert run(*approve) == receipt
 
+    if lose_ack:
+        send = StatusPageHandler._send
+
+        def disconnect(handler: StatusPageHandler, status: HTTPStatus, body: dict[str, object]) -> None:
+            """Оборвать HTTP после коммита, до отправки первого подтверждения."""
+            if status == HTTPStatus.CREATED:
+                handler.close_connection = True
+                return
+            send(handler, status, body)
+
+        monkeypatch.setattr(StatusPageHandler, '_send', disconnect)
+
     with _serve(tmp_path / 'status_page') as url:
         env['INCIDENT_STATUS_URL'] = url
         assert run('incidents') == {'count': 0, 'incidents': []}
 
-        published = run('worker', '--once')
+        published = run('worker', '--once', '--retry-delay', '0.1')
+        if lose_ack:
+            assert published['status'] == 'QUEUED'
+            assert published['attempts'] == 1
+            assert run('incidents')['count'] == 1
+
+            # Повтор отправляет другой процесс. У получателя уже есть запись с этим ключом.
+            published = run('worker', '--drain')
+            assert published['attempts'] == 2
+
         assert published['step'] == 'publish'
         assert published['event_id'] == 'e1'
         assert published['status'] == 'SUCCEEDED'
@@ -74,6 +101,10 @@ def test_publish_after_restart(tmp_path: Path, snapshots: Path) -> None:
         assert run('worker', '--once') == {'status': 'IDLE'}
         final = run('status', '1')
         assert final['events'] == [receipt]
+        history = final['steps'][-1]['history']
+        assert [row['status'] for row in history] == (['FAILED', 'SUCCEEDED'] if lose_ack else ['SUCCEEDED'])
+        assert {row['publication_key'] for row in history} == {published['key']}
+        assert {row['event_id'] for row in history} == {'e1'}
         assert final['incident_id'] == published['result']['incident_id']
         assert final['final_report']['notice'] == notice
         assert draft['approval_id'] not in published['key']

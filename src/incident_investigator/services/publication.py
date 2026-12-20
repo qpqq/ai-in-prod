@@ -10,11 +10,12 @@ from incident_investigator.schemas.notice import Notice
 
 from .execution import finish, start
 from .jobs import JobError, JobService
+from .retry import CallError
 
 type Publish = Callable[[str, Notice], int]
 
 
-class StatusPageError(Exception):
+class StatusPageError(CallError):
     """Не удалось подтвердить результат запроса к сервису статуса."""
 
 
@@ -29,7 +30,8 @@ class PublicationService:
     def run_next(self) -> dict[str, object] | None:
         """Забрать одну согласованную публикацию и записать результат HTTP-вызова."""
         with transaction(self.jobs.sessions, write=True) as session:
-            pair = StepManager(session).first_queued(StepName.PUBLISH)
+            now = self.jobs.clock()
+            pair = StepManager(session).first_queued(now, StepName.PUBLISH)
             if pair is None:
                 return None
 
@@ -39,7 +41,15 @@ class PublicationService:
                 raise JobError(f'Job {job.id} has no approved report')
 
             key = approval.report.get('publication_key')
-            attempt = start(job, step, self.jobs.clock())
+            attempt = start(
+                session,
+                job,
+                step,
+                now,
+                self.jobs.policy,
+                event_id=approval.id,
+                publication_key=key if isinstance(key, str) else None,
+            )
             event = {**attempt.log(), 'event_id': approval.id, 'key': key}
             raw = approval.report.get('notice')
 
@@ -58,9 +68,11 @@ class PublicationService:
             return {**event, **finish(self.jobs, attempt, result)}
 
         # Во время HTTP-запроса очередь уже разблокирована.
+        retryable = False
         try:
             result['incident_id'] = self.publish(key, notice)
         except StatusPageError as exc:
+            retryable = exc.retryable
             result['error'] = str(exc)
 
-        return {**event, **finish(self.jobs, attempt, result)}
+        return {**event, **finish(self.jobs, attempt, result, retryable=retryable)}

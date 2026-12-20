@@ -8,6 +8,7 @@ from incident_investigator.schemas.alert import LOOKBACK_MINUTES, Alert, SearchW
 from incident_investigator.schemas.enums import Action, DeploymentStatus, LogLevel, ModelMode
 from incident_investigator.schemas.investigation import Draft, DraftDecision, Observation, ToolQuery
 from incident_investigator.services.notices import prepare_notice
+from incident_investigator.services.retry import CallError
 
 MAX_READS = 8
 MAX_DECISIONS = MAX_READS + 1
@@ -19,7 +20,7 @@ REVISION = re.compile(r'[a-f0-9]{7,40}')
 METRIC_NAME = re.compile(r'[a-zA-Z_:][a-zA-Z0-9_:]{0,99}')
 
 
-class InvestigationError(Exception):
+class InvestigationError(CallError):
     """Невозможно продолжить расследование с полученными данными."""
 
 

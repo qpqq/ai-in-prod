@@ -16,6 +16,12 @@ from incident_investigator.schemas.enums import EventType, ModelMode
 from incident_investigator.services.events import EventService
 from incident_investigator.services.jobs import DEFAULT_TIMEOUT_SECONDS, JobError, JobService
 from incident_investigator.services.publication import PublicationService, StatusPageError
+from incident_investigator.services.retry import (
+    DEFAULT_LEASE_SECONDS,
+    DEFAULT_MAX_ATTEMPTS,
+    DEFAULT_RETRY_DELAY,
+    RetryPolicy,
+)
 from incident_investigator.services.storage import StorageCheckError, check_storage
 from incident_investigator.worker import run_worker
 
@@ -35,6 +41,10 @@ def _parser() -> argparse.ArgumentParser:
     submit.add_argument('--key', required=True, help='Idempotency key within the team')
     submit.add_argument(
         '--timeout', type=int, default=DEFAULT_TIMEOUT_SECONDS, help='Job deadline in seconds from submission'
+    )
+
+    submit.add_argument(
+        '--max-attempts', type=int, default=DEFAULT_MAX_ATTEMPTS, help='Maximum calls per step including the first'
     )
 
     status = commands.add_parser('status', parents=[shared], help='Show the job and its steps')
@@ -57,8 +67,11 @@ def _parser() -> argparse.ArgumentParser:
     worker = commands.add_parser('worker', parents=[shared], help='Process queued alerts')
     worker.add_argument('--mode', choices=list(ModelMode), default=ModelMode.SIMULATED, type=ModelMode)
 
+    worker.add_argument('--lease-seconds', type=float, default=DEFAULT_LEASE_SECONDS, help='Attempt ownership timeout')
+    worker.add_argument('--retry-delay', type=float, default=DEFAULT_RETRY_DELAY, help='Initial retry delay in seconds')
+
     limit = worker.add_mutually_exclusive_group()
-    limit.add_argument('--drain', action='store_true', help='Stop when no steps are ready')
+    limit.add_argument('--drain', action='store_true', help='Finish queued steps, including delayed retries')
     limit.add_argument('--once', action='store_true', help='Process at most one step and exit')
     return parser
 
@@ -102,7 +115,7 @@ def main(
                 except (OSError, ValueError) as exc:
                     parser.error(f'Cannot read alert {args.alert}: {exc}')
 
-                job_id = jobs.submit(args.tenant, args.key, alert, timeout=args.timeout)
+                job_id = jobs.submit(args.tenant, args.key, alert, timeout=args.timeout, max_attempts=args.max_attempts)
                 _emit({'job_id': job_id})
 
             elif args.command == 'status':
@@ -119,6 +132,11 @@ def main(
                 _emit(asdict(result))
 
             elif args.command == 'worker':
+                try:
+                    jobs.policy = RetryPolicy(args.lease_seconds, args.retry_delay)
+                except ValueError as exc:
+                    parser.error(str(exc))
+
                 with open_investigation(jobs, args.mode) as investigation, open_status_page_client() as client:
                     publication = PublicationService(jobs, client.publish)
                     run_worker(jobs, investigation, publication, once=args.once, drain=args.drain, emit=_emit)

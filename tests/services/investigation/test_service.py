@@ -76,7 +76,7 @@ def test_late_response_cannot_create_a_new_step(tmp_path: Path, snapshots: Path)
         jobs.prepare_next()
 
         calls = iter((14.0, 15.0))
-        jobs.clock = lambda: next(calls)
+        jobs.clock = lambda: next(calls, 15.0)
         investigation = InvestigationService(jobs, Simulator(), partial(read_source, snapshots))
 
         result = investigation.run_next()

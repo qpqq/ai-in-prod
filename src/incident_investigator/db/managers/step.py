@@ -2,9 +2,10 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
+from incident_investigator.db.tables.attempt import Attempt
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.schemas.enums import JobStatus, StepName, StepStatus
@@ -29,12 +30,19 @@ class StepManager:
         """Найти шаг для проверки актуальности попытки."""
         return self.session.get(Step, step_id)
 
-    def first_queued(self, *names: StepName) -> tuple[Job, Step] | None:
+    def first_queued(self, now: float, *names: StepName) -> tuple[Job, Step] | None:
         """Найти первый доступный шаг одного из указанных видов вместе с заявкой."""
         statement = (
             select(Job, Step)
             .join(Step)
-            .where(Job.status == JobStatus.QUEUED, Step.status == StepStatus.QUEUED, Step.name.in_(names))
+            .outerjoin(Attempt, and_(Attempt.step_id == Step.id, Attempt.number == Step.attempts))
+            .where(
+                Job.status == JobStatus.QUEUED,
+                Step.status == StepStatus.QUEUED,
+                Step.name.in_(names),
+                # Отложенный повтор не блокирует соседей. Дедлайн проверяем даже во время паузы.
+                or_(Attempt.retry_at.is_(None), Attempt.retry_at <= now, Job.deadline <= now),
+            )
             .order_by(Step.id)
             .limit(1)
         )

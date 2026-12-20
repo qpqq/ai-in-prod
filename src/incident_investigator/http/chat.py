@@ -18,6 +18,8 @@ from incident_investigator.services.investigation.context import (
     ModelReply,
 )
 
+from . import RETRYABLE_STATUSES
+
 MAX_PROMPT_BYTES = 24_000
 MAX_RESPONSE_BYTES = 32_768
 DEFAULT_OUTPUT_TOKENS = 512
@@ -122,9 +124,12 @@ class ChatModel:
             return ModelReply(decision, self._token_counts(payload.get('usage')))
 
         except httpx.HTTPStatusError as exc:
-            raise InvestigationError(f'Model HTTP status {exc.response.status_code}') from None
+            code = exc.response.status_code
+            raise InvestigationError(f'Model HTTP status {code}', retryable=code in RETRYABLE_STATUSES) from None
         except httpx.TimeoutException:
-            raise InvestigationError('Model request timed out') from None
+            raise InvestigationError('Model request timed out', retryable=True) from None
+        except httpx.NetworkError, httpx.RemoteProtocolError:
+            raise InvestigationError('Model request failed', retryable=True) from None
         except httpx.HTTPError:
             raise InvestigationError('Model request failed') from None
         except ValueError, KeyError, TypeError, IndexError, AttributeError:

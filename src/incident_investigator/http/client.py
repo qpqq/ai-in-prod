@@ -7,7 +7,7 @@ import httpx
 from incident_investigator.schemas.notice import Notice
 from incident_investigator.services.publication import StatusPageError
 
-from . import DEFAULT_PORT
+from . import DEFAULT_PORT, RETRYABLE_STATUSES
 
 DEFAULT_STATUS_PAGE_URL = f'http://127.0.0.1:{DEFAULT_PORT}'
 STATUS_PAGE_TIMEOUT_SECONDS = 5
@@ -27,7 +27,11 @@ class StatusPageClient:
             response.raise_for_status()
             body = response.json()
         except httpx.HTTPStatusError as exc:
-            raise StatusPageError(f'Status service HTTP status {exc.response.status_code}') from None
+            code = exc.response.status_code
+            raise StatusPageError(f'Status service HTTP status {code}', retryable=code in RETRYABLE_STATUSES) from None
+        except httpx.NetworkError, httpx.TimeoutException, httpx.RemoteProtocolError:
+            # Получатель мог уже зафиксировать инцидент. Воркер повторит исходный ключ.
+            raise StatusPageError('Status service delivery unconfirmed', retryable=True) from None
         except httpx.HTTPError:
             raise StatusPageError('Status service request failed, delivery unconfirmed') from None
         except ValueError:

@@ -27,6 +27,16 @@ class StepStatus(StrEnum):
     TIMED_OUT = 'TIMED_OUT'
 
 
+class AttemptStatus(StrEnum):
+    """Исход одного запуска. EXPIRED оставляет исход внешнего вызова неизвестным."""
+
+    RUNNING = 'RUNNING'
+    SUCCEEDED = 'SUCCEEDED'
+    FAILED = 'FAILED'
+    EXPIRED = 'EXPIRED'
+    TIMED_OUT = 'TIMED_OUT'
+
+
 class StepName(StrEnum):
     """Вид работы, по которому воркер выбирает обработчик."""
 
