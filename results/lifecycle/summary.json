@@ -1,0 +1,60 @@
+{
+  "jobs": 130,
+  "transitions": 1220,
+  "invalid_transitions": 0,
+  "terminal_changes": 0,
+  "requests": 160,
+  "categories": {
+    "accepted": 93,
+    "duplicate": 20,
+    "after_terminal": 23,
+    "deadline": 10,
+    "early": 4,
+    "wrong_approval": 10
+  },
+  "late": 33,
+  "transition_ms": {
+    "all": {
+      "n": 103,
+      "p50": 1.688375,
+      "p95": 6.135967
+    },
+    "accepted": {
+      "n": 93,
+      "p50": 1.758542,
+      "p95": 6.968983
+    },
+    "approve": {
+      "n": 43,
+      "p50": 1.675917,
+      "p95": 4.326212
+    },
+    "cancel": {
+      "n": 50,
+      "p50": 2.282354,
+      "p95": 8.742987
+    },
+    "deadline": {
+      "n": 10,
+      "p50": 1.157979,
+      "p95": 4.007054
+    }
+  },
+  "stop_ms": {
+    "all": {
+      "n": 50,
+      "p50": 2.400708,
+      "p95": 59.754336
+    },
+    "running": {
+      "n": 10,
+      "p50": 59.314459,
+      "p95": 61.393933
+    },
+    "running_after_confirmation": {
+      "n": 10,
+      "p50": 56.272813,
+      "p95": 57.510369
+    }
+  }
+}

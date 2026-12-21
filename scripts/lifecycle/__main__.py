@@ -12,15 +12,21 @@ from incident_investigator.services.investigation.simulator import Simulator
 from incident_investigator.telemetry.generator import DEFAULT_SEED, generate
 
 from .concurrency import REMAINING_CALL_SECONDS
+from .measurement import calculate
 from .scenarios import ALERT, SHORT_TIMEOUT, TIMEOUT, Scenario, run_trial
 
 
 def main() -> None:
     """Запустить целые серии и записать результаты только после проверки всех опытов."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--runs', type=int, default=1)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--runs', type=int, default=1)
+    mode.add_argument('--recalculate', action='store_true', help='Read existing logs from the output directory')
     parser.add_argument('--output', type=Path, default=Path('var/lifecycle'))
     args = parser.parse_args()
+    if args.recalculate:
+        calculate(args.output)
+        return
     if args.runs < 1:
         parser.error('Expected at least one run')
 
@@ -58,6 +64,7 @@ def main() -> None:
     output.mkdir(parents=True, exist_ok=True)
     (output / 'config.json').write_text(json.dumps(config, indent=2) + '\n')
     (output / 'runs.jsonl').write_text('\n'.join(logs) + '\n')
+    calculate(output)
 
 
 if __name__ == '__main__':
