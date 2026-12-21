@@ -1,0 +1,30 @@
+{
+  "runs": 10,
+  "scenarios": [
+    "on_time",
+    "timeout",
+    "duplicate",
+    "after_cancel",
+    "after_timeout",
+    "race",
+    "restart",
+    "cancel_queued",
+    "cancel_running",
+    "queue_timeout",
+    "deadline_boundary",
+    "single_slot"
+  ],
+  "alert": "scenarios/upload.json",
+  "seed": 42,
+  "mode": "simulated",
+  "model": "rules-v2",
+  "timeout_s": 60,
+  "short_timeout_s": 1,
+  "remaining_call_s": 0.05,
+  "os": "Linux",
+  "arch": "aarch64",
+  "python": "3.15.3",
+  "sqlite": "3.46.1",
+  "sqlalchemy": "2.1.10",
+  "httpx": "0.29.0"
+}

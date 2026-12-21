@@ -4,20 +4,14 @@ import json
 import os
 import signal
 import time
-from collections.abc import Generator
-from contextlib import contextmanager
-from dataclasses import dataclass
 from enum import StrEnum
-from http import HTTPStatus
 from pathlib import Path
-from threading import Thread
 from typing import Any
 
 import httpx
 
-from incident_investigator.bootstrap import open_jobs, open_status_page
+from incident_investigator.bootstrap import open_jobs
 from incident_investigator.http.client import STATUS_PAGE_TIMEOUT_SECONDS, StatusPageClient
-from incident_investigator.http.status_page import StatusPageHandler
 from incident_investigator.schemas.alert import SearchWindow
 from incident_investigator.schemas.events import EventType
 from incident_investigator.schemas.execution import JobStatus, StepName
@@ -57,50 +51,6 @@ class Marker(StrEnum):
     TOOL = 'tool'
     KILL = 'kill'
     TERMINAL = 'terminal'
-
-
-@dataclass(frozen=True)
-class Delivery:
-    """Результат регистрации на стороне получателя до отправки HTTP-ответа."""
-
-    key: str
-    incident_id: int
-    status: int
-    dropped: bool
-
-
-@contextmanager
-def receiver(directory: Path, scenario: Scenario, deliveries: list[Delivery]) -> Generator[str]:
-    """Запустить сервис статуса на свободном порту с отдельной базой на каждый опыт."""
-
-    class Handler(StatusPageHandler):
-        """Перехватываем только отправку ответа после коммита публикации."""
-
-        def _send(self, status: HTTPStatus, body: dict[str, object]) -> None:
-            """Один раз закрыть соединение до отправки заголовков и тела."""
-            if self.command == 'POST':
-                drop = scenario == Scenario.LOST_ACK and not deliveries and status == HTTPStatus.CREATED
-                number = body['incident_id']
-                if not isinstance(number, int):
-                    raise ValueError('Missing incident ID')
-                deliveries.append(Delivery(self.headers['Idempotency-Key'], number, status, drop))
-                if drop:
-                    self.close_connection = True
-                    return
-            super()._send(status, body)
-
-        def log_message(self, format: str, *args: object) -> None:
-            """Сведения о доставке уже записаны в структурированный журнал."""
-
-    with open_status_page(directory, '127.0.0.1', 0) as server:
-        server.RequestHandlerClass = Handler
-        thread = Thread(target=server.serve_forever, kwargs={'poll_interval': 0.02})
-        thread.start()
-        try:
-            yield f'http://127.0.0.1:{server.server_port}'
-        finally:
-            server.shutdown()
-            thread.join()
 
 
 class Probe(Simulator):

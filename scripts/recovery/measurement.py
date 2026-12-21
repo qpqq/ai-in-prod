@@ -8,7 +8,8 @@ from incident_investigator.schemas.execution import AttemptStatus, JobStatus, St
 from incident_investigator.schemas.investigation import Action
 from incident_investigator.schemas.jobs import JobDetails
 
-from .stand import MAX_ATTEMPTS, POLICY, Delivery, Marker, Scenario
+from ..stand import Delivery, require
+from .stand import MAX_ATTEMPTS, POLICY, Marker, Scenario
 
 
 @dataclass(frozen=True)
@@ -39,12 +40,6 @@ class Measurement:
     posts: int
     incidents: int
     duplicates: int
-
-
-def require(condition: bool, message: str) -> None:
-    """Прервать опыт при нарушении гарантии даже при запуске Python с оптимизацией."""
-    if not condition:
-        raise RuntimeError(message)
 
 
 def verify_attempts(job: JobDetails, scenario: Scenario) -> None:

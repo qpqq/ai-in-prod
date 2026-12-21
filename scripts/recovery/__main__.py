@@ -21,8 +21,9 @@ from incident_investigator.services.investigation.simulator import Simulator
 from incident_investigator.telemetry.generator import DEFAULT_SEED, generate
 from incident_investigator.worker import POLL_INTERVAL_SECONDS
 
-from .measurement import Mark, Measurement, measure, require
-from .stand import MAX_ATTEMPTS, POLICY, TIMEOUT, Delivery, Scenario, receiver, run_worker
+from ..stand import Delivery, receiver, require
+from .measurement import Mark, Measurement, measure
+from .stand import MAX_ATTEMPTS, POLICY, TIMEOUT, Scenario, run_worker
 
 ALERT = Path('scenarios/upload.json')
 
@@ -50,7 +51,10 @@ def run_trial(
     """Начать с пустых баз и сверить результаты через интерфейсы двух сервисов."""
     deliveries: list[Delivery] = []
     alert = json.loads(ALERT.read_text())
-    with open_jobs(directory) as jobs, receiver(directory / 'public', scenario, deliveries) as url:
+    with (
+        open_jobs(directory) as jobs,
+        receiver(directory / 'public', deliveries, drop_first=scenario == Scenario.LOST_ACK) as url,
+    ):
         start = time.monotonic_ns()
         job_id = jobs.submit('media', 'upload', alert, timeout=TIMEOUT, max_attempts=MAX_ATTEMPTS)
         code = launch(directory, snapshots, url, scenario)

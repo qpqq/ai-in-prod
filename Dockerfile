@@ -14,8 +14,7 @@ COPY src/ src/
 RUN uv sync --locked
 
 # Проверки и опыты со сбоями запускаются в том же окружении, что и CLI.
-COPY scripts/check.sh scripts/check.sh
-COPY scripts/recovery/ scripts/recovery/
+COPY scripts/ scripts/
 COPY tests/ tests/
 COPY scenarios/ scenarios/
 
