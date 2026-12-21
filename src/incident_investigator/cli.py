@@ -50,14 +50,16 @@ def _parser() -> argparse.ArgumentParser:
     status = commands.add_parser('status', parents=[shared], help='Show the job and its steps')
     status.add_argument('job_id', type=int)
 
-    # Решение привязано к конкретному черновику, а event-id сохраняется при повторной доставке.
+    # У ещё не запущенной заявки нет черновика. Для отмены достаточно номера задачи и ID события.
     for kind in EventType:
-        command = commands.add_parser(kind.value, parents=[shared], help=f'{kind.value.title()} a draft')
+        help_text = 'Cancel an unfinished job' if kind == EventType.CANCEL else f'{kind.value.title()} a draft'
+        command = commands.add_parser(kind.value, parents=[shared], help=help_text)
         command.add_argument('job_id', type=int)
-        command.add_argument('--approval-id', required=True)
         command.add_argument('--event-id', required=True)
-        if kind == EventType.REJECT:
-            command.add_argument('--reason', required=True)
+        if kind != EventType.CANCEL:
+            command.add_argument('--approval-id', required=True)
+        if kind in (EventType.REJECT, EventType.CANCEL):
+            command.add_argument('--reason', required=kind == EventType.REJECT)
 
     status_page = commands.add_parser('status-page', parents=[shared], help='Run the test HTTP status service')
     status_page.add_argument('--host', default='127.0.0.1')
@@ -126,7 +128,7 @@ def main(
                     args.job_id,
                     args.event_id,
                     EventType(args.command),
-                    args.approval_id,
+                    getattr(args, 'approval_id', None),
                     reason=getattr(args, 'reason', None),
                 )
                 _emit(asdict(result))

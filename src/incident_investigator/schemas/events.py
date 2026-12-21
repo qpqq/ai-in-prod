@@ -1,4 +1,4 @@
-"""Решения инженера и подтверждение приёма события."""
+"""Внешние события и подтверждение их приёма."""
 
 from dataclasses import dataclass
 from enum import StrEnum
@@ -7,10 +7,11 @@ from .execution import JobStatus
 
 
 class EventType(StrEnum):
-    """Решения инженера, доступные через внешний интерфейс."""
+    """Решения по черновику и отмена всей заявки."""
 
     APPROVE = 'approve'
     REJECT = 'reject'
+    CANCEL = 'cancel'
 
 
 class EventOutcome(StrEnum):

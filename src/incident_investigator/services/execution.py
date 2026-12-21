@@ -149,6 +149,35 @@ class ExecutionService:
         attempts.add(attempt)
         return Lease.from_attempt(step, attempt)
 
+    @staticmethod
+    def interrupt(session: Session, job: Job, now: float, target: JobStatus) -> None:
+        """Закрыть текущую работу в транзакции внешнего события, не запуская новый шаг."""
+        if job.status.terminal or target not in (JobStatus.CANCELLED, JobStatus.TIMED_OUT):
+            raise JobError(f'Cannot interrupt job {job.id} in {job.status} with {target}')
+
+        # В ожидании нет активного шага. Сохраняем успешный черновик вместе с его историей.
+        waiting = job.status == JobStatus.WAITING_EVENT
+        job.status = target
+        if waiting:
+            return
+
+        step = StepManager(session).latest(job.id)
+        if step is None or step.status not in (StepStatus.QUEUED, StepStatus.RUNNING):
+            raise JobError(f'Job {job.id} has no active step')
+
+        cancelled = target == JobStatus.CANCELLED
+        if step.status == StepStatus.RUNNING:
+            attempt = AttemptManager(session).get(step.id, step.attempts)
+            if attempt is None or attempt.status != AttemptStatus.RUNNING:
+                raise JobError(f'Missing running attempt for step {step.id}')
+
+            # Право сохранить ответ отзываем сейчас. Возврат из вызова воркер отметит в finish.
+            attempt.status = AttemptStatus.CANCELLED if cancelled else AttemptStatus.TIMED_OUT
+
+        # В паузе перед повтором последняя попытка уже закрыта. Её исход не меняется.
+        step.status = StepStatus.CANCELLED if cancelled else StepStatus.TIMED_OUT
+        step.finished_at = now
+
     def finish(
         self,
         lease: Lease,
@@ -171,11 +200,38 @@ class ExecutionService:
                 or job.status != JobStatus.RUNNING
                 or step.status != StepStatus.RUNNING
             ):
-                return {**lease.log(), 'status': job.status, 'step_status': step.status, 'discarded': True}
+                return self._discard(lease, job, step, attempt, result)
 
             context = StepContext(session, job, step, self._clock())
             outcome = self._complete(context, attempt, result, retryable=retryable)
             return {**lease.log(), **outcome}
+
+    def _discard(
+        self,
+        lease: Lease,
+        job: Job,
+        step: Step,
+        attempt: Attempt,
+        result: dict[str, object],
+    ) -> dict[str, object]:
+        """Учесть возврат прерванного вызова без перехода состояния и запуска преемника."""
+        event = {**lease.log(), 'status': job.status, 'step_status': step.status, 'discarded': True}
+        interrupted = attempt.status in (AttemptStatus.CANCELLED, AttemptStatus.TIMED_OUT)
+        if step.attempts != lease.number or not interrupted or attempt.finished_at is not None:
+            return event
+
+        # Время закрытия шага отмечает решение об остановке, а здесь воркер уже получил управление.
+        attempt.finished_at = self._clock()
+        event.update(attempt_status=attempt.status, finished_at=attempt.finished_at)
+        if 'error' in result:
+            attempt.error = str(result['error'])
+
+        # Получатель мог записать инцидент до отмены. Номер нужен для сверки, повтор запрещён.
+        if step.name == StepName.PUBLISH and 'incident_id' in result:
+            step.result = {'incident_id': result['incident_id']}
+            event['incident_id'] = result['incident_id']
+
+        return event
 
     def recover_next(self) -> dict[str, object] | None:
         """Закрыть одну просроченную попытку по тем же правилам, что и при позднем ответе."""

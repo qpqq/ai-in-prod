@@ -18,6 +18,11 @@ class JobStatus(StrEnum):
     CANCELLED = 'CANCELLED'
     TIMED_OUT = 'TIMED_OUT'
 
+    @property
+    def terminal(self) -> bool:
+        """После завершения заявки новые события могут только пополнить журнал."""
+        return self in (self.SUCCEEDED, self.REJECTED, self.FAILED, self.CANCELLED, self.TIMED_OUT)
+
 
 class StepName(StrEnum):
     """Вид работы, по которому воркер выбирает обработчик."""
@@ -46,6 +51,7 @@ class AttemptStatus(StrEnum):
     SUCCEEDED = 'SUCCEEDED'
     FAILED = 'FAILED'
     EXPIRED = 'EXPIRED'
+    CANCELLED = 'CANCELLED'
     TIMED_OUT = 'TIMED_OUT'
 
 

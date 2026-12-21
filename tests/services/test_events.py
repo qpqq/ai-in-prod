@@ -93,6 +93,10 @@ def test_rejection_survives_restart(tmp_path: Path, waiting: str) -> None:
         assert status.incident_id is None
         assert status.status == JobStatus.REJECTED
 
+        cancelled = events.submit(1, 'stop', EventType.CANCEL)
+        assert cancelled.outcome == EventOutcome.WRONG_STATE
+        assert cancelled.status == JobStatus.REJECTED
+
 
 @pytest.mark.parametrize('timer_first', [True, False])
 def test_deadline_wins(tmp_path: Path, waiting: str, timer_first: bool) -> None:
@@ -142,7 +146,7 @@ def test_concurrent_decisions(tmp_path: Path, waiting: str) -> None:
             return EventService(jobs).submit(1, kind.value, kind, waiting, reason=reason)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(send, EventType))
+        results = list(pool.map(send, (EventType.APPROVE, EventType.REJECT)))
 
     assert {event.outcome for event in results} == {EventOutcome.ACCEPTED, EventOutcome.WRONG_STATE}
     winner = next(event for event in results if event.outcome == EventOutcome.ACCEPTED)
