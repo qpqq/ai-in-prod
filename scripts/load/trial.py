@@ -6,7 +6,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import NamedTuple
 
 from incident_investigator.bootstrap import open_jobs
 from incident_investigator.db.managers.job import JobManager
@@ -17,16 +16,8 @@ from incident_investigator.services.jobs import JobService, QueueFull
 
 from ..stand import receiver, require
 from .stand import Stand, approve
+from .trace import Span
 from .workload import LIMITS, TIMEOUT_S, WORKERS, Arrival, Scenario
-
-
-class Span(NamedTuple):
-    """Метки шага в микросекундах от начала прогона. У просроченного шага может не быть старта."""
-
-    name: str
-    queued: int
-    start: int | None
-    end: int
 
 
 @dataclass(frozen=True)

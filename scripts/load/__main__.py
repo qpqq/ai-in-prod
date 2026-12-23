@@ -13,6 +13,7 @@ from incident_investigator.schemas.scheduling import SchedulingPolicy
 from incident_investigator.services.investigation.simulator import Simulator
 from incident_investigator.telemetry.generator import DEFAULT_SEED, generate
 
+from .measurement import calculate
 from .trial import run_trial
 from .workload import (
     CALIBRATION,
@@ -76,11 +77,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=Path('var/load'))
     parser.add_argument('--calibrate', action='store_true')
+    parser.add_argument('--recalculate', action='store_true', help='Check raw logs and rebuild CSV files')
     args = parser.parse_args()
-    if args.calibrate:
-        run_series(args.output / 'calibration', (CALIBRATION_SEED,), CALIBRATION)
-    else:
-        run_series(args.output, SEEDS, LOAD)
+    output = args.output / 'calibration' if args.calibrate else args.output
+    if not args.recalculate:
+        if args.calibrate:
+            run_series(output, (CALIBRATION_SEED,), CALIBRATION)
+        else:
+            run_series(output, SEEDS, LOAD)
+    calculate(output)
 
 
 if __name__ == '__main__':

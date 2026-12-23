@@ -1,0 +1,46 @@
+{
+  "seeds": [
+    201,
+    202,
+    203
+  ],
+  "stages": [
+    {
+      "phase": "steady",
+      "blocks": 2,
+      "rate": 6
+    },
+    {
+      "phase": "burst",
+      "blocks": 6,
+      "rate": 30
+    },
+    {
+      "phase": "recovery",
+      "blocks": 4,
+      "rate": 6
+    }
+  ],
+  "workers": 4,
+  "limits": {
+    "max_jobs": 100,
+    "max_running": 4,
+    "per_tenant": 3
+  },
+  "decision_ms": {
+    "upload": 5,
+    "payment": 50
+  },
+  "review_ms": 30,
+  "poll_ms": 15,
+  "timeout_s": 90,
+  "telemetry_seed": 42,
+  "model": "rules-v2",
+  "mode": "simulated",
+  "os": "Linux",
+  "arch": "aarch64",
+  "python": "3.15.3",
+  "sqlite": "3.46.1",
+  "sqlalchemy": "2.1.10",
+  "httpx": "0.29.0"
+}
