@@ -42,5 +42,7 @@ include = ["src", "tests", "scripts"]
 python-version = "3.15"
 
 [tool.pytest.ini_options]
+# Стенды воспроизведения запускаются как модули из корня репозитория.
+pythonpath = ["."]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib"]
