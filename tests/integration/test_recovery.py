@@ -63,6 +63,14 @@ def test_kill_during_model_request(tmp_path: Path, snapshots: Path) -> None:
             return json.loads(subprocess.check_output([executable, 'status', '1'], env=env, timeout=10))
 
         try:
+            # Новый процесс сможет повторить вызов только после освобождения
+            # единственного слота операционной системой при SIGKILL.
+            subprocess.run(
+                [executable, 'limits', '--max-jobs', '1', '--max-running', '1', '--per-tenant', '1'],
+                env=env,
+                timeout=10,
+                check=True,
+            )
             subprocess.run(
                 [executable, 'submit', 'scenarios/upload.json', '--tenant', 'media', '--key', 'recovery'],
                 env=env,

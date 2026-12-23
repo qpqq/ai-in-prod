@@ -8,6 +8,7 @@ from incident_investigator.services.execution import ExecutionService
 from incident_investigator.services.investigation.service import InvestigationService
 from incident_investigator.services.jobs import JobService
 from incident_investigator.services.publication import PublicationService
+from incident_investigator.services.scheduling import ClaimedStep, StepContext
 
 POLL_INTERVAL_SECONDS = 0.5
 
@@ -35,19 +36,15 @@ class Worker:
         if maintenance is not None:
             return maintenance
 
-        # Все четыре вида шагов участвуют в одном выборе. До коммита только
-        # готовим вызов, чтобы соседний воркер не получил тот же шаг.
-        with self.execution.scheduler.next_step() as ready:
-            if ready is None:
-                return None
-            if ready.step.name == StepName.PREPARE:
-                return self.jobs.prepare(ready)
-            if ready.step.name == StepName.PUBLISH:
-                run = self.publication.claim(ready)
-            else:
-                run = self.investigation.claim(ready)
+        return self.execution.scheduler.run_next(self._claim)
 
-        return run()
+    def _claim(self, ready: StepContext) -> ClaimedStep:
+        """Обработать подготовку на месте или вернуть вызов для исполнения после коммита."""
+        if ready.step.name == StepName.PREPARE:
+            return self.jobs.prepare(ready)
+        if ready.step.name == StepName.PUBLISH:
+            return self.publication.claim(ready)
+        return self.investigation.claim(ready)
 
     def run(self, *, once: bool, drain: bool, emit: Callable[[dict[str, object]], None]) -> None:
         """Обрабатывать очередь постоянно, до её опустошения или до первой операции."""
@@ -64,7 +61,7 @@ class Worker:
                 return
 
             # Ждём отложенных повторов, но согласование не удерживает процесс в режиме --drain.
-            if drain and not self.execution.has_pending_attempts():
+            if drain and not self.execution.has_pending_work():
                 return
 
             time.sleep(POLL_INTERVAL_SECONDS)

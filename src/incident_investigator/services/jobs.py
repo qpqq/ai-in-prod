@@ -8,6 +8,7 @@ from dataclasses import asdict
 from sqlalchemy.orm import Session, sessionmaker
 
 from incident_investigator.db.managers.attempt import AttemptManager
+from incident_investigator.db.managers.capacity import CapacityManager
 from incident_investigator.db.managers.event import EventManager
 from incident_investigator.db.managers.job import JobManager
 from incident_investigator.db.managers.step import StepManager
@@ -16,6 +17,7 @@ from incident_investigator.db.tables.attempt import Attempt
 from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.schemas.alert import Alert, SearchWindow
+from incident_investigator.schemas.capacity import Limits
 from incident_investigator.schemas.execution import (
     AttemptDetails,
     AttemptStatus,
@@ -28,6 +30,7 @@ from incident_investigator.schemas.investigation import Draft
 from incident_investigator.schemas.jobs import JobDetails
 from incident_investigator.schemas.notice import Notice
 
+from .capacity import SlotPool
 from .notices import COMPONENTS
 from .receipts import event_receipt
 from .retry import DEFAULT_MAX_ATTEMPTS, MAX_ATTEMPTS
@@ -42,6 +45,15 @@ class JobError(Exception):
     """Заявку нельзя принять или найти по указанным параметрам."""
 
 
+class QueueFull(JobError):
+    """Новая заявка превысила вместимость очереди."""
+
+    def __init__(self, limit: int) -> None:
+        """Сообщить отправителю предел, при котором сработал отказ."""
+        self.limit = limit
+        super().__init__(f'Queue full: at most {limit} unfinished jobs')
+
+
 class JobService:
     """Каждая операция использует собственную сессию и возвращает данные вне ORM."""
 
@@ -54,6 +66,24 @@ class JobService:
         """Получить фабрику сессий и источник времени в секундах Unix."""
         self.sessions = sessions
         self.clock = clock
+
+    def limits(self, updated: Limits | None = None) -> Limits:
+        """Прочитать общие лимиты или заменить их, когда нет занятых исполнителей."""
+        with transaction(self.sessions, write=updated is not None) as session:
+            capacity = CapacityManager(session)
+            current = capacity.limits()
+            if updated is None or updated == current:
+                return current
+
+            # Нельзя потерять из виду занятый слот при уменьшении их числа.
+            slots = SlotPool(session.info['queue_dir'], current)
+            if slots.busy:
+                raise JobError('Cannot change limits while steps are running')
+            if JobManager(session).count_active() > updated.max_jobs:
+                raise JobError('Too many unfinished jobs for the requested limit')
+
+            capacity.save(updated)
+            return updated
 
     def submit(
         self,
@@ -95,6 +125,12 @@ class JobService:
 
             if alert.service not in COMPONENTS:
                 raise JobError('No public component configured for this service')
+
+            # Первичная подача и проверка вместимости сериализованы. Повтор уже
+            # принятого запроса вернул его номер выше и места не требует.
+            limit = CapacityManager(session).limits().max_jobs
+            if jobs.count_active() >= limit:
+                raise QueueFull(limit)
 
             now = self.clock()
             job = Job(
@@ -199,8 +235,7 @@ class JobService:
 
     def prepare_next(self) -> dict[str, object] | None:
         """Подготовить одну заявку. При падении до коммита она останется в очереди."""
-        with Scheduler(self.sessions, self.clock).next_step(StepName.PREPARE) as ready:
-            return self.prepare(ready) if ready else None
+        return Scheduler(self.sessions, self.clock).run_next(self.prepare, StepName.PREPARE)
 
     @staticmethod
     def prepare(ready: StepContext) -> dict[str, object]:

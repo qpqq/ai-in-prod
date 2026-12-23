@@ -101,7 +101,7 @@ class Trial:
 
         # Ничего не должно самопроизвольно продолжиться после конечного перехода.
         require(self.worker.run_once() is None, 'Unexpected extra work')
-        require(not self.worker.execution.has_pending_attempts(), 'Pending retries after completion')
+        require(not self.worker.execution.has_pending_work(), 'Pending retries after completion')
         return [self.jobs.status(number) for number in ids]
 
     def _wait(self, job: int) -> JobDetails:

@@ -122,12 +122,7 @@ class InvestigationService:
 
     def run_next(self) -> dict[str, object] | None:
         """Забрать один шаг и вернуть его подтверждённый результат для журнала воркера."""
-        with self.execution.scheduler.next_step(StepName.INVESTIGATE, StepName.READ) as ready:
-            if ready is None:
-                return None
-            run = self.claim(ready)
-
-        return run()
+        return self.execution.scheduler.run_next(self.claim, StepName.INVESTIGATE, StepName.READ)
 
     def _run(self, work: Work) -> dict[str, object]:
         """Выполнить уже выданное решение или чтение после коммита."""

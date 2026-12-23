@@ -29,12 +29,7 @@ class PublicationService:
 
     def run_next(self) -> dict[str, object] | None:
         """Забрать одну согласованную публикацию и записать результат HTTP-вызова."""
-        with self.execution.scheduler.next_step(StepName.PUBLISH) as ready:
-            if ready is None:
-                return None
-            run = self.claim(ready)
-
-        return run()
+        return self.execution.scheduler.run_next(self.claim, StepName.PUBLISH)
 
     def claim(self, ready: StepContext) -> Callable[[], dict[str, object]]:
         """Снять копию одобренного сообщения и зарегистрировать попытку доставки."""

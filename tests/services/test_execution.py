@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from functools import partial
 from pathlib import Path
 from threading import Event
@@ -33,14 +34,15 @@ def test_claim_rollback_preserves_attempt_budget(tmp_path: Path) -> None:
 
         with (
             pytest.raises(RuntimeError, match='Interrupted claim'),
-            execution.scheduler.next_step(StepName.INVESTIGATE) as ready,
+            ExitStack() as locks,
+            execution.scheduler.next_step(locks, StepName.INVESTIGATE) as ready,
         ):
             assert ready is not None
             execution.start(ready)
             raise RuntimeError('Interrupted claim')
 
         assert jobs.status(job_id) == before
-        with execution.scheduler.next_step(StepName.INVESTIGATE) as ready:
+        with ExitStack() as locks, execution.scheduler.next_step(locks, StepName.INVESTIGATE) as ready:
             assert ready is not None
             lease = execution.start(ready)
             assert lease.number == 1
@@ -166,7 +168,7 @@ def test_no_retry_after_permanent_failure_or_limit(tmp_path: Path, snapshots: Pa
         status = jobs.status(job_id)
         assert status.status == JobStatus.FAILED
         assert status.steps[-1].attempts == 1
-        assert not execution.has_pending_attempts()
+        assert not execution.has_pending_work()
 
 
 def test_deadline_during_backoff(tmp_path: Path, snapshots: Path) -> None:

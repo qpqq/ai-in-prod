@@ -12,11 +12,12 @@ from pathlib import Path
 
 from incident_investigator.bootstrap import open_jobs, open_status_page, open_status_page_client, open_worker
 from incident_investigator.http import DEFAULT_PORT
+from incident_investigator.schemas.capacity import Limits
 from incident_investigator.schemas.events import EventType
 from incident_investigator.schemas.investigation import ModelMode
 from incident_investigator.schemas.scheduling import SchedulingPolicy
 from incident_investigator.services.events import EventService
-from incident_investigator.services.jobs import DEFAULT_TIMEOUT_SECONDS, JobError, JobService
+from incident_investigator.services.jobs import DEFAULT_TIMEOUT_SECONDS, JobError, JobService, QueueFull
 from incident_investigator.services.publication import StatusPageError
 from incident_investigator.services.retry import (
     DEFAULT_LEASE_SECONDS,
@@ -37,6 +38,11 @@ def _parser() -> argparse.ArgumentParser:
     shared.add_argument('--data-dir', type=Path, default=os.getenv('INCIDENT_DATA_DIR', 'var'))
 
     commands.add_parser('check', parents=[shared], help='Verify SQLite storage and runtime versions')
+    limits = commands.add_parser('limits', parents=[shared], help='Show or update limits shared by the queue')
+    limits.add_argument('--max-jobs', type=int, help='Maximum number of unfinished jobs')
+    limits.add_argument('--max-running', type=int, help='Maximum number of concurrent steps')
+    limits.add_argument('--per-tenant', type=int, help='Concurrent steps per team')
+
     submit = commands.add_parser('submit', parents=[shared], help='Queue an alert from a JSON file')
     submit.add_argument('alert', type=Path)
     submit.add_argument('--tenant', required=True, help='Team submitting the alert')
@@ -120,7 +126,17 @@ def main(
             return 0
 
         with jobs_factory(args.data_dir) as jobs:
-            if args.command == 'submit':
+            if args.command == 'limits':
+                values = args.max_jobs, args.max_running, args.per_tenant
+                if any(value is None for value in values) and any(value is not None for value in values):
+                    parser.error('Set --max-jobs, --max-running and --per-tenant together')
+                try:
+                    updated = Limits(*values) if args.max_jobs is not None else None
+                except ValueError as exc:
+                    parser.error(str(exc))
+                _emit(asdict(jobs.limits(updated)))
+
+            elif args.command == 'submit':
                 try:
                     alert = json.loads(args.alert.read_text(encoding='utf-8'))
                 except (OSError, ValueError) as exc:
@@ -153,6 +169,10 @@ def main(
 
     except StorageCheckError as exc:
         parser.exit(1, f'Storage check failed for {args.data_dir}: {exc}\n')
+    except QueueFull as exc:
+        # Отказ в приёме отличается от ошибки данных и от отказа инженера по черновику.
+        _emit({'error': 'queue_full', 'max_jobs': exc.limit})
+        return 2
     except (JobError, StatusPageError) as exc:
         parser.exit(1, f'{exc}\n')
     except KeyboardInterrupt:

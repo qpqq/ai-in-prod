@@ -50,17 +50,3 @@ class AttemptManager:
         )
         row = self.session.execute(query).first()
         return (row[0], row[1], row[2]) if row else None
-
-    def has_pending(self) -> bool:
-        """Есть ли незаконченный вызов или отложенный повтор для режима drain."""
-        query = (
-            select(Attempt.step_id)
-            .join(Step)
-            .where(
-                Step.attempts == Attempt.number,
-                (Step.status == StepStatus.RUNNING)
-                | ((Step.status == StepStatus.QUEUED) & Attempt.retry_at.is_not(None)),
-            )
-            .limit(1)
-        )
-        return self.session.scalar(query) is not None

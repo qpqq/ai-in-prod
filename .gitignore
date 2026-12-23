@@ -26,6 +26,7 @@ dist/
 
 # Состояние запущенных сервисов
 /var/
+.slots/
 *.sqlite
 *.sqlite-*
 *.sqlite3

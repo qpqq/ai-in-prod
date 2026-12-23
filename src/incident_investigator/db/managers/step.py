@@ -30,7 +30,14 @@ class StepManager:
         """Найти шаг для проверки актуальности попытки."""
         return self.session.get(Step, step_id)
 
-    def first_queued(self, now: float, *names: StepName, after_tenant: str | None = None) -> tuple[Job, Step] | None:
+    def first_queued(
+        self,
+        now: float,
+        *names: StepName,
+        after_tenant: str | None = None,
+        excluded: Sequence[str] = (),
+        only_expired: bool = False,
+    ) -> tuple[Job, Step] | None:
         """Найти готовый шаг в общей очереди или у следующей команды после указанной."""
         # После паузы повтор занимает место по времени готовности. Исходный queued_at
         # остаётся в истории для измерения полного времени жизни шага.
@@ -43,6 +50,12 @@ class StepManager:
             .where(Job.status == JobStatus.QUEUED, Step.status == StepStatus.QUEUED, or_(expired, ready_at <= now))
             .order_by(expired.desc())
         )
+        # Дедлайн обрабатывается даже при полном занятии всех слотов.
+        if only_expired:
+            statement = statement.where(expired)
+        elif excluded:
+            statement = statement.where(or_(expired, Job.tenant_id.not_in(excluded)))
+
         if names:
             statement = statement.where(Step.name.in_(names))
 

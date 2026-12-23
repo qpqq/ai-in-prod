@@ -37,7 +37,7 @@ def open_jobs(directory: Path) -> Generator[JobService]:
     try:
         directory.mkdir(parents=True, exist_ok=True)
         with open_database(directory / 'investigations.sqlite3') as engine:
-            sessions = sessionmaker(engine)
+            sessions = sessionmaker(engine, info={'queue_dir': directory.resolve()})
 
             # Два процесса могут впервые запуститься на одном пустом томе.
             # Проверку наличия таблиц и их создание выполняем под общей блокировкой.

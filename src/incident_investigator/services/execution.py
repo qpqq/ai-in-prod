@@ -226,10 +226,10 @@ class ExecutionService:
             outcome = self._complete(context, attempt, {}, retryable=True)
             return {**lease.log(), **outcome}
 
-    def has_pending_attempts(self) -> bool:
-        """Проверить, осталась ли работа, которая возобновится без ответа человека."""
+    def has_pending_work(self) -> bool:
+        """Проверить наличие работы в очереди и в исполнении, включая отложенные повторы."""
         with transaction(self._sessions) as session:
-            return AttemptManager(session).has_pending()
+            return JobManager(session).has_work()
 
     def _complete(
         self,
