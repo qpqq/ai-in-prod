@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
+from functools import partial
 from typing import Any
 from uuid import uuid4
 
@@ -14,6 +15,7 @@ from incident_investigator.schemas.investigation import Action, DraftDecision, O
 
 from ..execution import ExecutionService, Lease
 from ..jobs import JobError
+from ..scheduling import StepContext
 from .context import (
     MAX_DECISIONS,
     Context,
@@ -77,17 +79,13 @@ class InvestigationService:
 
         return Context(Alert(**job.alert), window, reads), query, decisions
 
-    def _claim(self) -> Work | None:
-        """Восстановить контекст из завершённых шагов и закрепить текущую попытку."""
-        with self.execution.next_step(StepName.INVESTIGATE, StepName.READ) as ready:
-            if ready is None:
-                return None
+    def claim(self, ready: StepContext) -> Callable[[], dict[str, object]]:
+        """Закрепить попытку и вынести за границы транзакции только входные данные вызова."""
+        history = StepManager(ready.session).for_job(ready.job.id)
+        context, query, decisions = self._restore(ready.job, history)
 
-            history = StepManager(ready.session).for_job(ready.job.id)
-            context, query, decisions = self._restore(ready.job, history)
-
-            attempt = self.execution.start(ready, mode=self.model.mode, model=self.model.name)
-            return Work(attempt, context, query, decisions)
+        attempt = self.execution.start(ready, mode=self.model.mode, model=self.model.name)
+        return partial(self._run, Work(attempt, context, query, decisions))
 
     def _execute(self, work: Work) -> dict[str, object]:
         """Выполнить один внешний вызов без открытой сессии SQLite."""
@@ -124,14 +122,19 @@ class InvestigationService:
 
     def run_next(self) -> dict[str, object] | None:
         """Забрать один шаг и вернуть его подтверждённый результат для журнала воркера."""
-        work = self._claim()
-        if work is None:
-            return None
+        with self.execution.scheduler.next_step(StepName.INVESTIGATE, StepName.READ) as ready:
+            if ready is None:
+                return None
+            run = self.claim(ready)
 
+        return run()
+
+    def _run(self, work: Work) -> dict[str, object]:
+        """Выполнить уже выданное решение или чтение после коммита."""
         if work.attempt.timed_out:
             return work.attempt.log()
 
-        # Сессия _claim уже закрыта. Даже долгий сетевой запрос не удерживает SQLite.
+        # Повтор допустим только при временной ошибке внешнего вызова.
         retryable = False
         try:
             result = self._execute(work)

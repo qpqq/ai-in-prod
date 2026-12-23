@@ -18,6 +18,7 @@ from incident_investigator.http.chat import DEFAULT_OUTPUT_TOKENS, MAX_OUTPUT_TO
 from incident_investigator.http.client import DEFAULT_STATUS_PAGE_URL, STATUS_PAGE_TIMEOUT_SECONDS, StatusPageClient
 from incident_investigator.http.status_page import StatusPageServer
 from incident_investigator.schemas.investigation import ModelMode
+from incident_investigator.schemas.scheduling import SchedulingPolicy
 from incident_investigator.services.execution import ExecutionService
 from incident_investigator.services.investigation.service import InvestigationService
 from incident_investigator.services.investigation.simulator import Simulator
@@ -25,6 +26,7 @@ from incident_investigator.services.investigation.sources import read_source
 from incident_investigator.services.jobs import JobError, JobService
 from incident_investigator.services.publication import PublicationService
 from incident_investigator.services.retry import RetryPolicy
+from incident_investigator.services.scheduling import DEFAULT_SCHEDULING
 from incident_investigator.services.status_page import StatusPageService
 from incident_investigator.worker import Worker
 
@@ -151,10 +153,16 @@ def open_status_page_client() -> Generator[StatusPageClient]:
 
 
 @contextmanager
-def open_worker(jobs: JobService, mode: ModelMode, policy: RetryPolicy) -> Generator[Worker]:
+def open_worker(
+    jobs: JobService,
+    mode: ModelMode,
+    policy: RetryPolicy,
+    *,
+    scheduling: SchedulingPolicy = DEFAULT_SCHEDULING,
+) -> Generator[Worker]:
     """Собрать один воркер и закрыть его HTTP-клиенты при выходе из цикла."""
     # Оба исполнителя и восстановление сверяют сроки по одним часам и правилам повтора.
-    execution = ExecutionService(jobs.sessions, policy=policy, clock=jobs.clock)
+    execution = ExecutionService(jobs.sessions, policy=policy, clock=jobs.clock, scheduling=scheduling)
     with open_investigation(execution, mode) as investigation, open_status_page_client() as client:
         publication = PublicationService(execution, client.publish)
         yield Worker(jobs, execution, investigation, publication)

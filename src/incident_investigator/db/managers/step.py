@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from incident_investigator.db.tables.attempt import Attempt
@@ -30,23 +30,28 @@ class StepManager:
         """Найти шаг для проверки актуальности попытки."""
         return self.session.get(Step, step_id)
 
-    def first_queued(self, now: float, *names: StepName) -> tuple[Job, Step] | None:
-        """Найти первый доступный шаг одного из указанных видов вместе с заявкой."""
+    def first_queued(self, now: float, *names: StepName, after_tenant: str | None = None) -> tuple[Job, Step] | None:
+        """Найти готовый шаг в общей очереди или у следующей команды после указанной."""
+        # После паузы повтор занимает место по времени готовности. Исходный queued_at
+        # остаётся в истории для измерения полного времени жизни шага.
+        ready_at = func.coalesce(Attempt.retry_at, Step.queued_at)
+        expired = Job.deadline <= now
         statement = (
             select(Job, Step)
             .join(Step)
             .outerjoin(Attempt, and_(Attempt.step_id == Step.id, Attempt.number == Step.attempts))
-            .where(
-                Job.status == JobStatus.QUEUED,
-                Step.status == StepStatus.QUEUED,
-                Step.name.in_(names),
-                # Отложенный повтор не блокирует соседей. Дедлайн проверяем даже во время паузы.
-                or_(Attempt.retry_at.is_(None), Attempt.retry_at <= now, Job.deadline <= now),
-            )
-            .order_by(Step.id)
-            .limit(1)
+            .where(Job.status == JobStatus.QUEUED, Step.status == StepStatus.QUEUED, or_(expired, ready_at <= now))
+            .order_by(expired.desc())
         )
-        row = self.session.execute(statement).first()
+        if names:
+            statement = statement.where(Step.name.in_(names))
+
+        if after_tenant is not None:
+            # Сначала берём команды правее курсора. При переходе через конец
+            # диапазона снова начинаем с наименьшего tenant_id.
+            statement = statement.order_by(Job.tenant_id <= after_tenant, Job.tenant_id)
+
+        row = self.session.execute(statement.order_by(ready_at, Step.id).limit(1)).first()
         return (row[0], row[1]) if row is not None else None
 
     def latest(self, job_id: int) -> Step | None:

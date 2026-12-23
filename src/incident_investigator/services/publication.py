@@ -1,14 +1,16 @@
 """Отправка уже согласованного снимка без повторного вызова модели."""
 
 from collections.abc import Callable
+from functools import partial
 
 from incident_investigator.db.managers.event import EventManager
 from incident_investigator.schemas.execution import StepName
 from incident_investigator.schemas.notice import Notice
 
-from .execution import ExecutionService
+from .execution import ExecutionService, Lease
 from .jobs import JobError
 from .retry import CallError
+from .scheduling import StepContext
 
 type Publish = Callable[[str, Notice], int]
 
@@ -27,27 +29,36 @@ class PublicationService:
 
     def run_next(self) -> dict[str, object] | None:
         """Забрать одну согласованную публикацию и записать результат HTTP-вызова."""
-        with self.execution.next_step(StepName.PUBLISH) as ready:
+        with self.execution.scheduler.next_step(StepName.PUBLISH) as ready:
             if ready is None:
                 return None
+            run = self.claim(ready)
 
-            approval = EventManager(ready.session).approval(ready.job.id)
-            if approval is None or approval.report is None:
-                raise JobError(f'Job {ready.job.id} has no approved report')
+        return run()
 
-            key = approval.report.get('publication_key')
-            raw = approval.report.get('notice')
-            attempt = self.execution.start(
-                ready,
-                event_id=approval.id,
-                publication_key=key if isinstance(key, str) else None,
-            )
+    def claim(self, ready: StepContext) -> Callable[[], dict[str, object]]:
+        """Снять копию одобренного сообщения и зарегистрировать попытку доставки."""
+        approval = EventManager(ready.session).approval(ready.job.id)
+        if approval is None or approval.report is None:
+            raise JobError(f'Job {ready.job.id} has no approved report')
 
+        key = approval.report.get('publication_key')
+        raw = approval.report.get('notice')
+        attempt = self.execution.start(
+            ready,
+            event_id=approval.id,
+            publication_key=key if isinstance(key, str) else None,
+        )
+        return partial(self._deliver, attempt, raw)
+
+    def _deliver(self, attempt: Lease, raw: object) -> dict[str, object]:
+        """Отправить сообщение после освобождения блокировки и сохранить квитанцию."""
         if attempt.timed_out:
             return attempt.log()
 
         # В старой очереди могут остаться одобрения на передачу полного отчёта.
         # Без согласованного уведомления завершаем шаг, не обращаясь к внешнему сервису.
+        key = attempt.publication_key
         result: dict[str, object] = {'event_id': attempt.event_id, 'key': key}
         try:
             if not isinstance(key, str) or not key:

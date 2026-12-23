@@ -31,6 +31,7 @@ from incident_investigator.schemas.notice import Notice
 from .notices import COMPONENTS
 from .receipts import event_receipt
 from .retry import DEFAULT_MAX_ATTEMPTS, MAX_ATTEMPTS
+from .scheduling import Scheduler, StepContext
 
 DEFAULT_TIMEOUT_SECONDS = 15 * 60
 MAX_TIMEOUT_SECONDS = 2**31 - 1
@@ -198,44 +199,42 @@ class JobService:
 
     def prepare_next(self) -> dict[str, object] | None:
         """Подготовить одну заявку. При падении до коммита она останется в очереди."""
-        # Шаг только преобразует локальные данные. Внешние вызовы относятся
-        # к следующему шагу и не должны удерживать блокировку на запись.
-        with transaction(self.sessions, write=True) as session:
-            steps = StepManager(session)
-            now = self.clock()
-            pair = steps.first_queued(now, StepName.PREPARE)
-            if pair is None:
-                return None
+        with Scheduler(self.sessions, self.clock).next_step(StepName.PREPARE) as ready:
+            return self.prepare(ready) if ready else None
 
-            job, step = pair
-            step.finished_at = now
+    @staticmethod
+    def prepare(ready: StepContext) -> dict[str, object]:
+        """Преобразовать локальные данные в транзакции выдачи и поставить первое решение в очередь."""
+        session, job, step, now = ready.session, ready.job, ready.step, ready.now
+        steps = StepManager(session)
+        step.finished_at = now
 
-            if now >= job.deadline:
-                job.status = JobStatus.TIMED_OUT
-                step.status = StepStatus.TIMED_OUT
-            else:
-                # Локальная подготовка укладывается в одну транзакцию и не требует аренды.
-                step.attempts += 1
-                AttemptManager(session).add(
-                    Attempt(
-                        step_id=step.id,
-                        number=step.attempts,
-                        status=AttemptStatus.SUCCEEDED,
-                        started_at=now,
-                        finished_at=now,
-                    )
+        if now >= job.deadline:
+            job.status = JobStatus.TIMED_OUT
+            step.status = StepStatus.TIMED_OUT
+        else:
+            # Локальная подготовка укладывается в одну транзакцию и не требует аренды.
+            step.attempts += 1
+            AttemptManager(session).add(
+                Attempt(
+                    step_id=step.id,
+                    number=step.attempts,
+                    status=AttemptStatus.SUCCEEDED,
+                    started_at=now,
+                    finished_at=now,
                 )
-                window = SearchWindow.before(Alert(**job.alert))
-                step.result = dict(window.to_record())
-                step.status = StepStatus.SUCCEEDED
-                steps.add(Step(job_id=job.id, name=StepName.INVESTIGATE, status=StepStatus.QUEUED, queued_at=now))
+            )
+            window = SearchWindow.before(Alert(**job.alert))
+            step.result = dict(window.to_record())
+            step.status = StepStatus.SUCCEEDED
+            steps.add(Step(job_id=job.id, name=StepName.INVESTIGATE, status=StepStatus.QUEUED, queued_at=now))
 
-            return {
-                'job_id': job.id,
-                'step_id': step.id,
-                'step': step.name,
-                'step_status': step.status,
-                'status': job.status,
-                'attempts': step.attempts,
-                'result': step.result,
-            }
+        return {
+            'job_id': job.id,
+            'step_id': step.id,
+            'step': step.name,
+            'step_status': step.status,
+            'status': job.status,
+            'attempts': step.attempts,
+            'result': step.result,
+        }

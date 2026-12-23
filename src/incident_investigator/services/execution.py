@@ -1,8 +1,7 @@
 """Захват шага, сохранение результата и восстановление незавершённых вызовов."""
 
 import time
-from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -16,9 +15,11 @@ from incident_investigator.db.tables.job import Job
 from incident_investigator.db.tables.step import Step
 from incident_investigator.schemas.execution import AttemptStatus, JobStatus, StepName, StepStatus
 from incident_investigator.schemas.investigation import ModelMode
+from incident_investigator.schemas.scheduling import SchedulingPolicy
 
 from .jobs import JobError
 from .retry import RetryPolicy
+from .scheduling import DEFAULT_SCHEDULING, Scheduler, StepContext
 
 
 @dataclass(frozen=True)
@@ -61,16 +62,6 @@ class Lease:
         return data
 
 
-@dataclass(frozen=True)
-class StepContext:
-    """Снимок шага под блокировкой. Действует только внутри текущей транзакции."""
-
-    session: Session
-    job: Job
-    step: Step
-    now: float
-
-
 class ExecutionService:
     """Выдаёт шаги воркерам и принимает результаты только от действующей попытки."""
 
@@ -79,26 +70,14 @@ class ExecutionService:
         sessions: sessionmaker[Session],
         *,
         policy: RetryPolicy | None = None,
+        scheduling: SchedulingPolicy = DEFAULT_SCHEDULING,
         clock: Callable[[], float] = time.time,
     ) -> None:
         """Использовать одни часы и правила повтора для всех внешних вызовов воркера."""
         self._sessions = sessions
         self._clock = clock
         self._policy = policy or RetryPolicy()
-
-    @contextmanager
-    def next_step(self, *names: StepName) -> Generator[StepContext | None]:
-        """Выбрать шаг и удержать блокировку до подготовки входных данных и вызова start."""
-        with transaction(self._sessions, write=True) as session:
-            # Время считываем после получения блокировки, иначе оно может устареть в очереди на запись.
-            now = self._clock()
-            pair = StepManager(session).first_queued(now, *names)
-            if pair is None:
-                yield None
-                return
-
-            job, step = pair
-            yield StepContext(session, job, step, now)
+        self.scheduler = Scheduler(sessions, clock, scheduling)
 
     def start(
         self,

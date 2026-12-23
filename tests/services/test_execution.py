@@ -33,14 +33,14 @@ def test_claim_rollback_preserves_attempt_budget(tmp_path: Path) -> None:
 
         with (
             pytest.raises(RuntimeError, match='Interrupted claim'),
-            execution.next_step(StepName.INVESTIGATE) as ready,
+            execution.scheduler.next_step(StepName.INVESTIGATE) as ready,
         ):
             assert ready is not None
             execution.start(ready)
             raise RuntimeError('Interrupted claim')
 
         assert jobs.status(job_id) == before
-        with execution.next_step(StepName.INVESTIGATE) as ready:
+        with execution.scheduler.next_step(StepName.INVESTIGATE) as ready:
             assert ready is not None
             lease = execution.start(ready)
             assert lease.number == 1

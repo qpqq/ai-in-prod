@@ -3,6 +3,7 @@
 import time
 from collections.abc import Callable
 
+from incident_investigator.schemas.execution import StepName
 from incident_investigator.services.execution import ExecutionService
 from incident_investigator.services.investigation.service import InvestigationService
 from incident_investigator.services.jobs import JobService
@@ -30,13 +31,23 @@ class Worker:
     def run_once(self) -> dict[str, object] | None:
         """Выполнить первую доступную операцию без ожидания и вывода в терминал."""
         # Просроченные попытки и согласования не должны ждать опустошения очереди.
-        return (
-            self.execution.recover_next()
-            or self.jobs.expire_waiter()
-            or self.publication.run_next()
-            or self.jobs.prepare_next()
-            or self.investigation.run_next()
-        )
+        maintenance = self.execution.recover_next() or self.jobs.expire_waiter()
+        if maintenance is not None:
+            return maintenance
+
+        # Все четыре вида шагов участвуют в одном выборе. До коммита только
+        # готовим вызов, чтобы соседний воркер не получил тот же шаг.
+        with self.execution.scheduler.next_step() as ready:
+            if ready is None:
+                return None
+            if ready.step.name == StepName.PREPARE:
+                return self.jobs.prepare(ready)
+            if ready.step.name == StepName.PUBLISH:
+                run = self.publication.claim(ready)
+            else:
+                run = self.investigation.claim(ready)
+
+        return run()
 
     def run(self, *, once: bool, drain: bool, emit: Callable[[dict[str, object]], None]) -> None:
         """Обрабатывать очередь постоянно, до её опустошения или до первой операции."""

@@ -87,7 +87,7 @@ def test_cancel_during_retry_delay(tmp_path: Path) -> None:
         execution = ExecutionService(jobs.sessions, clock=jobs.clock)
         jobs.submit('media', 'upload', ALERT)
         jobs.prepare_next()
-        with execution.next_step(StepName.INVESTIGATE) as ready:
+        with execution.scheduler.next_step(StepName.INVESTIGATE) as ready:
             assert ready
             lease = execution.start(ready)
 
@@ -98,7 +98,7 @@ def test_cancel_during_retry_delay(tmp_path: Path) -> None:
 
         now += 10
         assert not execution.has_pending_attempts()
-        with execution.next_step(StepName.INVESTIGATE) as ready:
+        with execution.scheduler.next_step(StepName.INVESTIGATE) as ready:
             assert ready is None
         step = jobs.status(1).steps[-1]
         assert step.status == StepStatus.CANCELLED
@@ -129,7 +129,7 @@ def test_cancel_before_publication(tmp_path: Path, approval: str, approved: bool
             assert after.steps[-1].status == StepStatus.CANCELLED
             assert after.steps[-1].attempts == 0
 
-        with ExecutionService(jobs.sessions).next_step(StepName.PUBLISH) as ready:
+        with ExecutionService(jobs.sessions).scheduler.next_step(StepName.PUBLISH) as ready:
             assert ready is None
 
 
@@ -198,7 +198,7 @@ def test_deadline_precedes_cancel(tmp_path: Path, running: bool) -> None:
         lease = None
         if running:
             jobs.prepare_next()
-            with execution.next_step(StepName.INVESTIGATE) as ready:
+            with execution.scheduler.next_step(StepName.INVESTIGATE) as ready:
                 assert ready
                 lease = execution.start(ready)
 
@@ -226,7 +226,7 @@ def test_cancel_rolls_back_with_event(tmp_path: Path, monkeypatch: pytest.Monkey
         jobs.submit('media', 'upload', ALERT)
         jobs.prepare_next()
         execution = ExecutionService(jobs.sessions)
-        with execution.next_step(StepName.INVESTIGATE) as ready:
+        with execution.scheduler.next_step(StepName.INVESTIGATE) as ready:
             assert ready
             execution.start(ready)
 

@@ -14,6 +14,7 @@ from incident_investigator.bootstrap import open_jobs, open_status_page, open_st
 from incident_investigator.http import DEFAULT_PORT
 from incident_investigator.schemas.events import EventType
 from incident_investigator.schemas.investigation import ModelMode
+from incident_investigator.schemas.scheduling import SchedulingPolicy
 from incident_investigator.services.events import EventService
 from incident_investigator.services.jobs import DEFAULT_TIMEOUT_SECONDS, JobError, JobService
 from incident_investigator.services.publication import StatusPageError
@@ -23,6 +24,7 @@ from incident_investigator.services.retry import (
     DEFAULT_RETRY_DELAY,
     RetryPolicy,
 )
+from incident_investigator.services.scheduling import DEFAULT_SCHEDULING
 from incident_investigator.services.storage import StorageCheckError, check_storage
 
 
@@ -69,6 +71,13 @@ def _parser() -> argparse.ArgumentParser:
     worker = commands.add_parser('worker', parents=[shared], help='Process queued alerts')
     worker.add_argument('--mode', choices=list(ModelMode), default=ModelMode.SIMULATED, type=ModelMode)
 
+    worker.add_argument(
+        '--scheduling',
+        type=SchedulingPolicy,
+        choices=list(SchedulingPolicy),
+        default=DEFAULT_SCHEDULING,
+        help='Choose ready steps across teams (default: %(default)s)',
+    )
     worker.add_argument('--lease-seconds', type=float, default=DEFAULT_LEASE_SECONDS, help='Attempt ownership timeout')
     worker.add_argument('--retry-delay', type=float, default=DEFAULT_RETRY_DELAY, help='Initial retry delay in seconds')
 
@@ -139,7 +148,7 @@ def main(
                 except ValueError as exc:
                     parser.error(str(exc))
 
-                with open_worker(jobs, args.mode, policy) as worker:
+                with open_worker(jobs, args.mode, policy, scheduling=args.scheduling) as worker:
                     worker.run(once=args.once, drain=args.drain, emit=_emit)
 
     except StorageCheckError as exc:

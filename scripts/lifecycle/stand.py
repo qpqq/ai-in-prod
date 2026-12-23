@@ -35,7 +35,8 @@ class Stand:
 
     def worker(self, jobs: JobService, client: httpx.Client) -> Worker:
         """Всегда использовать симулятор и снимки опыта независимо от окружения CLI."""
-        execution = ExecutionService(jobs.sessions, clock=jobs.clock)
+        # В опытах с дедлайном часы меняются после создания воркера.
+        execution = ExecutionService(jobs.sessions, clock=lambda: jobs.clock())
         reader = partial(read_source, self.snapshots)
         investigation = InvestigationService(execution, Simulator(), reader)
         publication = PublicationService(execution, StatusPageClient(client).publish)
