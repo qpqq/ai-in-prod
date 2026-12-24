@@ -29,7 +29,7 @@ def test_process_limits(tmp_path: Path, snapshots: Path) -> None:
             payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
             context = json.loads(payload['messages'][-1]['content'])
             with lock:
-                calls.append(context['alert']['alert_id'])
+                calls.append(context['alert']['symptom'])
                 if len(calls) == 4:
                     full.set()
             assert release.wait(timeout=20)
@@ -44,7 +44,7 @@ def test_process_limits(tmp_path: Path, snapshots: Path) -> None:
     with open_jobs(tmp_path) as jobs, ThreadingHTTPServer(('127.0.0.1', 0), ModelHandler) as server:
         alert = json.loads(Path('scenarios/upload.json').read_text())
         for key in ('a1', 'a2', 'a3', 'a4', 'a5', 'b1'):
-            jobs.submit(key[0], key, dict(alert, alert_id=key))
+            jobs.submit(key[0], key, dict(alert, symptom=key))
             assert jobs.prepare_next()
 
         env = {k: v for k, v in os.environ.items() if not k.startswith('INCIDENT_')}

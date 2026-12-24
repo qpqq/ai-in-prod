@@ -12,7 +12,8 @@ TIMEOUT_S = 90
 REVIEW_MS = 30
 POLL_MS = 15
 CALIBRATION_SEED = 101
-SEEDS = (201, 202, 203)
+# При чередовании порядка каждая политика дважды стартует первой.
+SEEDS = (201, 202, 203, 204)
 
 
 class Scenario(StrEnum):

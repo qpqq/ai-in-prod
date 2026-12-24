@@ -2,15 +2,13 @@
 
 import argparse
 import json
-import platform
-import sqlite3
-from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from incident_investigator.services.investigation.simulator import Simulator
 from incident_investigator.telemetry.generator import DEFAULT_SEED, generate
 
+from ..stand import environment, inputs
 from .concurrency import REMAINING_CALL_SECONDS
 from .measurement import calculate
 from .scenarios import ALERT, SHORT_TIMEOUT, TIMEOUT, Scenario, run_trial
@@ -40,12 +38,7 @@ def main() -> None:
         'timeout_s': TIMEOUT,
         'short_timeout_s': SHORT_TIMEOUT,
         'remaining_call_s': REMAINING_CALL_SECONDS,
-        'os': platform.system(),
-        'arch': platform.machine(),
-        'python': platform.python_version(),
-        'sqlite': sqlite3.sqlite_version,
-        'sqlalchemy': version('sqlalchemy'),
-        'httpx': version('httpx'),
+        **environment(),
     }
 
     # Общие входные файлы доступны всем процессам. Очереди и получатели изолированы.
@@ -53,6 +46,7 @@ def main() -> None:
     with TemporaryDirectory() as temp:
         snapshots = Path(temp) / 'snapshots'
         generate(snapshots, DEFAULT_SEED)
+        config['inputs_sha256'] = inputs(snapshots, [ALERT])
         for trial in range(1, args.runs + 1):
             for scenario in Scenario:
                 directory = Path(temp) / f'{trial}-{scenario}'

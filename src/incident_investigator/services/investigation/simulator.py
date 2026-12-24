@@ -19,7 +19,7 @@ class Simulator:
     """Выбирать инструменты по исключениям и численным данным без доступа к генератору."""
 
     mode = ModelMode.SIMULATED
-    name = 'rules-v2'
+    name = 'rules-v3'
 
     def decide(self, context: Context) -> ModelReply:
         """Вернуть решение без счётчиков токенов, которых у симулятора нет."""
@@ -42,7 +42,7 @@ class Simulator:
                 return decision
 
         elif 'QueuePool' in logs:
-            # В первой выдаче есть и другие ошибки. Считаем только таймауты незадолго до алерта.
+            # Уточняем число таймаутов за последние две минуты вместо полного окна.
             if len(context.reads) == 1:
                 return {
                     'action': Action.LOGS,
@@ -174,6 +174,14 @@ class Simulator:
             return None
 
         end = max(free)
+        if free[end] > 0 and inodes.get(end) == 0:
+            return self._draft(
+                context,
+                'The temporary filesystem ran out of inodes while bytes remained available.',
+                'The process creating files is unknown.',
+                'Check file counts by directory on the temporary filesystem.',
+            )
+
         if free[end] != 0 or inodes.get(end, 0) <= 0:
             return None
 

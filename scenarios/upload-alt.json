@@ -1,0 +1,8 @@
+{
+  "alert_id": "A3",
+  "service": "upload-service",
+  "severity": "high",
+  "started_at": "2026-12-01T04:20:00Z",
+  "symptom": "HTTP 500 responses increased on file uploads",
+  "dataset": "uploads-v2b"
+}

@@ -1,7 +1,9 @@
 """Инструменты чтения локального снимка. Границы доступа определяет сохранённый алерт."""
 
+import csv
 import json
 import re
+from collections import Counter
 from datetime import datetime, timedelta
 from difflib import unified_diff
 from pathlib import Path
@@ -35,6 +37,11 @@ class _Snapshot:
         if not directory.is_relative_to(root.resolve()) or path.is_symlink():
             raise InvestigationError('Invalid dataset path')
 
+        # Отсутствие всего набора обычно означает устаревшие локальные выгрузки.
+        # Пустая выборка из существующего снимка остаётся допустимым результатом.
+        if not directory.is_dir():
+            raise InvestigationError(f'Missing snapshot dataset: {window.dataset}')
+
         self.directory = directory
         self.window = window
 
@@ -45,6 +52,9 @@ class _Snapshot:
 
         if action in (Action.LIST_METRICS, Action.METRICS):
             return self._metrics(args.get('names'))
+
+        if action == Action.STORAGE:
+            return self._storage()
 
         if action == Action.DEPLOYMENTS:
             releases = self._deployments()
@@ -100,8 +110,39 @@ class _Snapshot:
         if not matches:
             return {}
 
-        samples = [{'file': name, 'entry': entry} for _, name, entry in sorted(matches)[-args['limit'] :]]
-        return {'matches': len(matches), 'samples': samples}
+        matches.sort()
+        samples = [{'file': name, 'entry': entry} for _, name, entry in matches[-args['limit'] :]]
+
+        # Хронология и охват относятся ко всей выборке, даже когда последние ошибки одинаковы.
+        return {
+            'matches': len(matches),
+            'first_seen': matches[0][0].isoformat(),
+            'last_seen': matches[-1][0].isoformat(),
+            'by_file': dict(Counter(name for _, name, _ in matches)),
+            'samples': samples,
+        }
+
+    def _storage(self) -> dict[str, Any]:
+        """Вернуть крайние замеры каталогов внутри окна, без доступа к путям хоста."""
+        rows = csv.DictReader(self._text(self.directory / 'storage.tsv').splitlines(), delimiter='\t')
+        samples: dict[datetime, dict[str, dict[str, int]]] = {}
+
+        for item in rows:
+            if item['service'] != self.window.service:
+                continue
+            at = datetime.fromisoformat(item['timestamp'])
+            if self.window.start <= at <= self.window.end:
+                directories = samples.setdefault(at, {})
+                if item['path'] in directories:
+                    raise InvestigationError('Duplicate storage sample')
+                directories[item['path']] = {'bytes': int(item['bytes']), 'files': int(item['files'])}
+
+        if not samples:
+            return {}
+
+        # Если в окно попал только один обход, изменение за период оценить нельзя.
+        times = sorted({min(samples), max(samples)})
+        return {'snapshots': [{'at': at.isoformat(), 'directories': samples[at]} for at in times]}
 
     def _metrics(self, names: list[str] | None) -> dict[str, Any]:
         """Выбрать только наблюдаемые в окне ряды. Каталог не раскрывает их значений."""

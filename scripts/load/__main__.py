@@ -2,10 +2,7 @@
 
 import argparse
 import json
-import platform
-import sqlite3
 from dataclasses import asdict
-from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -13,6 +10,7 @@ from incident_investigator.schemas.scheduling import SchedulingPolicy
 from incident_investigator.services.investigation.simulator import Simulator
 from incident_investigator.telemetry.generator import DEFAULT_SEED, generate
 
+from ..stand import environment, inputs
 from .measurement import calculate
 from .trial import run_trial
 from .workload import (
@@ -26,6 +24,7 @@ from .workload import (
     SEEDS,
     TIMEOUT_S,
     WORKERS,
+    Scenario,
     Stage,
     schedule,
 )
@@ -46,18 +45,15 @@ def run_series(output: Path, seeds: tuple[int, ...], stages: tuple[Stage, ...]) 
         'telemetry_seed': DEFAULT_SEED,
         'model': Simulator.name,
         'mode': Simulator.mode,
-        'os': platform.system(),
-        'arch': platform.machine(),
-        'python': platform.python_version(),
-        'sqlite': sqlite3.sqlite_version,
-        'sqlalchemy': version('sqlalchemy'),
-        'httpx': version('httpx'),
+        **environment(),
     }
-    (output / 'config.json').write_text(json.dumps(config, indent=2) + '\n')
 
     with TemporaryDirectory() as temp:
         snapshots = Path(temp) / 'snapshots'
         generate(snapshots, DEFAULT_SEED)
+
+        config['inputs_sha256'] = inputs(snapshots, (Path(f'scenarios/{name}.json') for name in Scenario))
+        (output / 'config.json').write_text(json.dumps(config, indent=2) + '\n')
 
         for index, seed in enumerate(seeds):
             arrivals = schedule(seed, stages)

@@ -65,6 +65,14 @@ class Context:
             if action not in used:
                 actions.append(action)
 
+        # Разбивка по каталогам имеет смысл только для тома, найденного в мониторинге.
+        if Action.STORAGE not in used and any(
+            row.get('labels', {}).get('mountpoint')
+            for item in self.reads
+            for row in item.data.get('series', {}).values()
+        ):
+            actions.append(Action.STORAGE)
+
         if self.pending_diffs:
             actions.append(Action.CONFIG)
 
@@ -128,7 +136,14 @@ class Context:
             return self._log_filters(args)
 
         if action == Action.METRICS:
-            return self._metric_filters(args)
+            selection = self._metric_filters(args)
+            # У симулятора есть заранее заданные имена. После чтения каталога сверяем выбор с ним.
+            for item in self.reads:
+                if item.action != Action.LIST_METRICS:
+                    continue
+                if not set(selection['names']) <= set(item.data.get('names', [])):
+                    raise InvestigationError('Unknown metric in selection')
+            return selection
 
         if action == Action.CONFIG:
             if args not in self.pending_diffs:

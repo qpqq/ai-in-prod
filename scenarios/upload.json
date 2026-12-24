@@ -3,6 +3,6 @@
   "service": "upload-service",
   "severity": "high",
   "started_at": "2026-12-01T04:20:00Z",
-  "symptom": "File uploads fail while saving temporary files",
-  "dataset": "uploads-v1"
+  "symptom": "HTTP 500 responses increased on file uploads",
+  "dataset": "uploads-v2"
 }

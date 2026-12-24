@@ -2,11 +2,13 @@
 
 import json
 from dataclasses import asdict, replace
+from pathlib import Path
 
 import httpx
 import pytest
 
 from incident_investigator.http.chat import ChatModel
+from incident_investigator.schemas.alert import Alert, SearchWindow
 from incident_investigator.schemas.investigation import Action, Observation, ToolQuery
 from incident_investigator.services.investigation.context import (
     Context,
@@ -91,3 +93,31 @@ def test_truncated_reply(context: Context) -> None:
         model = ChatModel(client, 'https://example.invalid', 'fixture')
         with pytest.raises(InvestigationError, match='output token limit'):
             model.decide(context)
+
+
+def test_paired_uploads_share_the_initial_prompt() -> None:
+    """До чтения инструментов модель не может узнать вариант аварии из имени набора."""
+    prompts = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        """Сохранить только тело решения и ответить корректной командой."""
+        prompts.append(json.loads(request.content)['messages'])
+        return httpx.Response(200, json={'choices': [{'message': {'content': '{"action":"list_metrics"}'}}]})
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        model = ChatModel(client, 'https://example.invalid/chat/completions', 'fixture')
+        for name in ('upload', 'upload-alt'):
+            alert = Alert.parse(json.loads(Path(f'scenarios/{name}.json').read_text()))
+            model.decide(Context(alert, SearchWindow.before(alert), []))
+
+    assert prompts[0] == prompts[1]
+
+
+def test_metric_times_are_rendered_only_in_model_input() -> None:
+    """В журнале сохраняются Unix-секунды, в запросе часы совпадают с UTC в логах."""
+    values = [[1796098740, '0']]
+    item = Observation(Action.METRICS, {}, 'S3', {'series': {'filesystem_files_free': {'values': values}}})
+
+    record = ChatModel._observation(item)
+    assert record['data'] == {'series': {'filesystem_files_free': {'values': [['04:19:00', '0']]}}}
+    assert item.data['series']['filesystem_files_free']['values'] == [[1796098740, '0']]

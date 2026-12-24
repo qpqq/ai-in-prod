@@ -20,6 +20,7 @@ class Action(StrEnum):
     LOGS = 'search_logs'
     LIST_METRICS = 'list_metrics'
     METRICS = 'query_metrics'
+    STORAGE = 'storage_usage'
     DEPLOYMENTS = 'list_deployments'
     CONFIG = 'diff_config'
     DRAFT = 'draft'

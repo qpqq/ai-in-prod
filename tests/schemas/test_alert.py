@@ -18,7 +18,7 @@ def test_equivalent_offsets_share_window() -> None:
     window = SearchWindow.before(alert)
     assert window.to_record() == {
         'service': 'payment-service',
-        'dataset': 'payments-v1',
+        'dataset': 'payments-v2',
         'from': '2026-12-01T02:59:00+00:00',
         'to': '2026-12-01T03:14:00+00:00',
     }

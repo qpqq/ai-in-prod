@@ -4,12 +4,9 @@ import argparse
 import csv
 import json
 import multiprocessing
-import platform
 import signal
-import sqlite3
 import time
 from dataclasses import asdict, fields
-from importlib.metadata import version
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -21,7 +18,7 @@ from incident_investigator.services.investigation.simulator import Simulator
 from incident_investigator.telemetry.generator import DEFAULT_SEED, generate
 from incident_investigator.worker import POLL_INTERVAL_SECONDS
 
-from ..stand import Delivery, receiver, require
+from ..stand import Delivery, environment, inputs, receiver, require
 from .measurement import Mark, Measurement, measure
 from .stand import MAX_ATTEMPTS, POLICY, TIMEOUT, Scenario, run_worker
 
@@ -124,18 +121,14 @@ def main() -> None:
         'max_attempts': MAX_ATTEMPTS,
         'poll_s': POLL_INTERVAL_SECONDS,
         **asdict(POLICY),
-        'os': platform.system(),
-        'arch': platform.machine(),
-        'python': platform.python_version(),
-        'sqlite': sqlite3.sqlite_version,
-        'sqlalchemy': version('sqlalchemy'),
-        'httpx': version('httpx'),
+        **environment(),
     }
     output: Path = args.output
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as temp:
         snapshots = Path(temp) / 'snapshots'
         generate(snapshots, DEFAULT_SEED)
+        config['inputs_sha256'] = inputs(snapshots, [ALERT])
         rows = []
         logs = []
         for trial in range(1, args.runs + 1):

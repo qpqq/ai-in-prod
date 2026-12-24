@@ -24,12 +24,14 @@ PAYMENT = json.loads(Path('scenarios/payment.json').read_text())
 UPLOAD = json.loads(Path('scenarios/upload.json').read_text())
 
 
-def test_disk_failure_needs_only_two_reads(tmp_path: Path, snapshots: Path) -> None:
+@pytest.mark.parametrize(('alert', 'resource'), [('upload', 'free space'), ('upload-alt', 'inodes')])
+def test_disk_failure_needs_only_two_reads(tmp_path: Path, snapshots: Path, alert: str, resource: str) -> None:
     """Для заполненного диска модель не запрашивает историю выпуска."""
     with open_jobs(tmp_path) as jobs:
         execution = ExecutionService(jobs.sessions, clock=jobs.clock)
         investigation = InvestigationService(execution, Simulator(), partial(read_source, snapshots))
-        job_id = jobs.submit('media', 'upload', UPLOAD)
+        data = json.loads(Path(f'scenarios/{alert}.json').read_text())
+        job_id = jobs.submit('media', 'upload', data)
         jobs.prepare_next()
 
         events = [investigation.run_next() for _ in range(5)]
@@ -42,7 +44,7 @@ def test_disk_failure_needs_only_two_reads(tmp_path: Path, snapshots: Path) -> N
         draft = status.draft
         assert draft is not None
         assert draft.sources == ['S1', 'S2']
-        assert 'free space' in draft.hypothesis
+        assert f'ran out of {resource}' in draft.hypothesis
 
 
 @pytest.mark.parametrize('bad_config', [{}, {'diff': '-  DB_POOL_SIZE: "100"\n+  DB_POOL_SIZE: "80"'}])

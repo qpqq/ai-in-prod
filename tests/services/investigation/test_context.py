@@ -91,3 +91,22 @@ def test_draft_after_empty_read(context: Context) -> None:
 
     # Одобряющий видит две отдельные части и после сохранения результата в JSON.
     assert set(asdict(decision)) == {'draft', 'notice'}
+
+
+def test_storage_requires_observed_mount(context: Context) -> None:
+    """Доступ к разбивке открывает измерение тома, а не только имя ряда в каталоге."""
+    catalog = Observation(Action.LIST_METRICS, {}, 'S1', {'names': ['filesystem_files_free']})
+    listed = replace(context, reads=[catalog])
+    assert Action.STORAGE not in listed.allowed
+    with pytest.raises(InvestigationError, match='Unknown metric'):
+        listed.validate_decision({'action': 'query_metrics', 'arguments': {'names': ['invented']}})
+
+    series = {'filesystem_files_free': {'labels': {'mountpoint': '/scratch'}, 'values': [[1, '0']]}}
+    observed = Observation(Action.METRICS, {'names': list(series)}, 'S2', {'series': series})
+    measured = replace(context, reads=[catalog, observed])
+    assert measured.validate_decision({'action': 'storage_usage'}) == ToolQuery(Action.STORAGE, {})
+    with pytest.raises(InvestigationError, match='arguments'):
+        measured.validate_decision({'action': 'storage_usage', 'arguments': {'path': '/'}})
+
+    inspected = replace(measured, reads=[*measured.reads, Observation(Action.STORAGE, {}, None, {})])
+    assert Action.STORAGE not in inspected.allowed

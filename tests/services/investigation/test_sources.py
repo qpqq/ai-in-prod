@@ -13,7 +13,7 @@ from incident_investigator.services.investigation.sources import read_source
 
 WINDOW = SearchWindow.from_record(
     {
-        'dataset': 'payments-v1',
+        'dataset': 'payments-v2',
         'service': 'payment-service',
         'from': '2026-12-01T02:59Z',
         'to': '2026-12-01T03:14Z',
@@ -101,3 +101,39 @@ def test_configuration_is_scoped_to_release(snapshots: Path) -> None:
         snapshots, replace(WINDOW, end=datetime.fromisoformat('2026-12-01T03:11Z')), Action.CONFIG, pair
     )
     assert not read_source(snapshots, replace(WINDOW, service='upload-service'), Action.CONFIG, pair)
+
+
+def test_log_summary_includes_all_replicas(snapshots: Path) -> None:
+    """Ограничение числа примеров не влияет на временные границы и разбивку ошибок."""
+    args = {'level': 'ERROR', 'limit': 1, 'contains': 'queuepool'}
+    data = read_source(snapshots, WINDOW, Action.LOGS, args)
+    assert len(data['samples']) == 1 and len(data['by_file']) == 3
+    assert sum(data['by_file'].values()) == data['matches']
+    start, end = (datetime.fromisoformat(data[key]) for key in ('first_seen', 'last_seen'))
+    assert WINDOW.start <= start < end <= WINDOW.end
+    assert datetime.fromisoformat(data['samples'][0]['entry'].split()[0]) == end
+
+
+def test_storage_scope(snapshots: Path) -> None:
+    """Разбивка даёт только замеры запрошенного сервиса и интервала, включая одинокую точку."""
+    window = SearchWindow.from_record(
+        {
+            'dataset': 'uploads-v2',
+            'service': 'upload-service',
+            'from': '2026-12-01T04:06Z',
+            'to': '2026-12-01T04:20Z',
+        }
+    )
+    first, last = read_source(snapshots, window, Action.STORAGE, {})['snapshots']
+    assert first['at'] == '2026-12-01T04:10:00+00:00'
+    assert last['at'] == window.end.isoformat()
+    assert first['directories']['/scratch/parts']['bytes'] < last['directories']['/scratch/parts']['bytes']
+    single = replace(window, start=window.end)
+    assert read_source(snapshots, single, Action.STORAGE, {})['snapshots'] == [last]
+    assert not read_source(snapshots, replace(window, service='other'), Action.STORAGE, {})
+
+
+def test_missing_dataset_is_not_an_empty_search(tmp_path: Path) -> None:
+    """Ошибку версии локальной выгрузки нужно отличать от отсутствия совпадений."""
+    with pytest.raises(InvestigationError, match='Missing snapshot dataset'):
+        read_source(tmp_path, WINDOW, Action.LIST_METRICS, {})
