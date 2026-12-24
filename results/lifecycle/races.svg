@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="506" viewBox="0 0 1000 506">
+<title>Сохранение черновика, одобрение и отмена</title>
+<rect width="1000" height="506" fill="white"/>
+<g font-family="system-ui, sans-serif">
+<text x="32.00" y="38" text-anchor="start" font-size="22" font-weight="650" fill="#20364e">Сохранение черновика, одобрение и отмена</text>
+<text x="32.00" y="69" text-anchor="start" font-size="16" font-weight="400" fill="#506880">Время от первого вызова в каждом опыте, мс</text>
+<text x="213.00" y="105" text-anchor="middle" font-size="16" font-weight="400" fill="#506880">0</text>
+<path d="M213.0 116V480" stroke="#dce4ec"/>
+<text x="303.50" y="105" text-anchor="middle" font-size="16" font-weight="400" fill="#506880">2</text>
+<path d="M303.5 116V480" stroke="#dce4ec"/>
+<text x="394.00" y="105" text-anchor="middle" font-size="16" font-weight="400" fill="#506880">4</text>
+<path d="M394.0 116V480" stroke="#dce4ec"/>
+<text x="484.50" y="105" text-anchor="middle" font-size="16" font-weight="400" fill="#506880">6</text>
+<path d="M484.5 116V480" stroke="#dce4ec"/>
+<text x="575.00" y="105" text-anchor="middle" font-size="16" font-weight="400" fill="#506880">8</text>
+<path d="M575.0 116V480" stroke="#dce4ec"/>
+<text x="665.50" y="105" text-anchor="middle" font-size="16" font-weight="400" fill="#506880">10</text>
+<path d="M665.5 116V480" stroke="#dce4ec"/>
+<text x="756.00" y="105" text-anchor="middle" font-size="16" font-weight="400" fill="#506880">12</text>
+<path d="M756.0 116V480" stroke="#dce4ec"/>
+<text x="782.00" y="105" text-anchor="start" font-size="16" font-weight="400" fill="#506880">Результат</text>
+<text x="85.00" y="144" text-anchor="start" font-size="16" font-weight="650" fill="#365c99">Черновик</text>
+<rect x="215.89" y="131" width="535.65" height="16" rx="3" fill="#365c99"/>
+<text x="782.00" y="144" text-anchor="start" font-size="16" font-weight="400" fill="#20364e">Отброшен</text>
+<text x="32.00" y="178" text-anchor="start" font-size="16" font-weight="650" fill="#20364e">№ 1</text>
+<text x="85.00" y="178" text-anchor="start" font-size="16" font-weight="650" fill="#008478">Одобрение</text>
+<rect x="213.00" y="165" width="99.61" height="16" rx="3" fill="#008478"/>
+<text x="782.00" y="178" text-anchor="start" font-size="16" font-weight="400" fill="#20364e">До черновика</text>
+<text x="85.00" y="212" text-anchor="start" font-size="16" font-weight="650" fill="#bf501b">Отмена</text>
+<rect x="242.78" y="199" width="286.35" height="16" rx="3" fill="#bf501b"/>
+<text x="782.00" y="212" text-anchor="start" font-size="16" font-weight="400" fill="#20364e">Заявка отменена</text>
+<path d="M32 237H970" stroke="#dce4ec"/>
+<text x="85.00" y="272" text-anchor="start" font-size="16" font-weight="650" fill="#365c99">Черновик</text>
+<rect x="213.00" y="259" width="39.14" height="16" rx="3" fill="#365c99"/>
+<text x="782.00" y="272" text-anchor="start" font-size="16" font-weight="400" fill="#20364e">Сохранён</text>
+<text x="32.00" y="306" text-anchor="start" font-size="16" font-weight="650" fill="#20364e">№ 2</text>
+<text x="85.00" y="306" text-anchor="start" font-size="16" font-weight="650" fill="#008478">Одобрение</text>
+<rect x="316.07" y="293" width="83.90" height="16" rx="3" fill="#008478"/>
+<text x="782.00" y="306" text-anchor="start" font-size="16" font-weight="400" fill="#20364e">Публикация в очереди</text>
+<text x="85.00" y="340" text-anchor="start" font-size="16" font-weight="650" fill="#bf501b">Отмена</text>
+<rect x="444.59" y="327" width="60.17" height="16" rx="3" fill="#bf501b"/>
+<text x="782.00" y="340" text-anchor="start" font-size="16" font-weight="400" fill="#20364e">Заявка отменена</text>
+<path d="M32 365H970" stroke="#dce4ec"/>
+<text x="85.00" y="400" text-anchor="start" font-size="16" font-weight="650" fill="#365c99">Черновик</text>
+<rect x="215.85" y="387" width="221.57" height="16" rx="3" fill="#365c99"/>
+<text x="782.00" y="400" text-anchor="start" font-size="16" font-weight="400" fill="#20364e">Отброшен</text>
+<text x="32.00" y="434" text-anchor="start" font-size="16" font-weight="650" fill="#20364e">№ 3</text>
+<text x="85.00" y="434" text-anchor="start" font-size="16" font-weight="650" fill="#008478">Одобрение</text>
+<rect x="313.77" y="421" width="52.54" height="16" rx="3" fill="#008478"/>
+<text x="782.00" y="434" text-anchor="start" font-size="16" font-weight="400" fill="#20364e">После отмены</text>
+<text x="85.00" y="468" text-anchor="start" font-size="16" font-weight="650" fill="#bf501b">Отмена</text>
+<rect x="213.00" y="455" width="107.17" height="16" rx="3" fill="#bf501b"/>
+<text x="782.00" y="468" text-anchor="start" font-size="16" font-weight="400" fill="#20364e">Заявка отменена</text>
+</g></svg>

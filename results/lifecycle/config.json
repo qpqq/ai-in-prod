@@ -17,7 +17,7 @@
   "alert": "scenarios/upload.json",
   "seed": 42,
   "mode": "simulated",
-  "model": "rules-v2",
+  "model": "rules-v3",
   "timeout_s": 60,
   "short_timeout_s": 1,
   "remaining_call_s": 0.05,
@@ -26,5 +26,16 @@
   "python": "3.15.3",
   "sqlite": "3.46.1",
   "sqlalchemy": "2.1.10",
-  "httpx": "0.29.0"
+  "httpx": "0.29.0",
+  "inputs_sha256": {
+    "upload.json": "693331c86ebcc3e57ccb0447a14516187e10896e63c185aca677c51d3edd5d24",
+    "uploads-v2/configs/045ce65.yaml": "525369bd16146335c321d2315ed136843d1302d0dea42abaf78cdf04ee6af497",
+    "uploads-v2/configs/b5b16bf.yaml": "89bc0ab73e0f82fb345a018277060fee713131327bcc2ec42346d6169022ebd6",
+    "uploads-v2/deployments.jsonl": "de155d30a47c3154e2b18a1bc60e56e9811105073d3164b89ff3976aa537d930",
+    "uploads-v2/logs/upload-service-01.log": "2d98704a413ee06f4f6b1835432b4e8c34d45dd57979e8175d8ed3bf9286b4c6",
+    "uploads-v2/logs/upload-service-02.log": "b7345d6c25c1be86278e89400e3ba745ceb619fad4af667dad7aeffa9b9140da",
+    "uploads-v2/logs/upload-service-03.log": "bc7fdfa68565a365cd136f058309384202bf6a601ac354931f103a700b77aaf4",
+    "uploads-v2/metrics.json": "bd25981751d1a92e3772fd3e3e91b7c563dfdb1c7f1d3763a0c5892895a0ff73",
+    "uploads-v2/storage.tsv": "deb1a3a72e2ae1b1db34fa0dc4c405950ffbd3b701b1d0a99f4d84edd08debfb"
+  }
 }

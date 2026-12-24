@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="350" viewBox="0 0 1000 350">
+<title>Свободные ресурсы тома /scratch перед алертом</title>
+<rect width="1000" height="350" fill="white"/>
+<g font-family="system-ui, sans-serif">
+<text x="32.00" y="38" text-anchor="start" font-size="22" font-weight="650" fill="#20364e">Свободные ресурсы тома /scratch перед алертом</text>
+<text x="32.00" y="70" text-anchor="start" font-size="16" font-weight="400" fill="#506880">Загрузка файлов   ·   UTC</text>
+<path d="M500 64h30" stroke="#365c99" stroke-width="4"/>
+<text x="540.00" y="70" text-anchor="start" font-size="16" font-weight="650" fill="#365c99">Закончились байты</text>
+<path d="M749 64h30" stroke="#008478" stroke-width="4"/>
+<text x="789.00" y="70" text-anchor="start" font-size="16" font-weight="650" fill="#008478">Закончились inode</text>
+<text x="74.00" y="112" text-anchor="start" font-size="18" font-weight="650" fill="#20364e">Свободное место, ГиБ</text>
+<path d="M74 297.00h390" stroke="#dce4ec"/>
+<text x="62.00" y="302.0" text-anchor="end" font-size="14" font-weight="400" fill="#506880">0</text>
+<path d="M74 264.60h390" stroke="#dce4ec"/>
+<text x="62.00" y="269.6" text-anchor="end" font-size="14" font-weight="400" fill="#506880">1</text>
+<path d="M74 232.20h390" stroke="#dce4ec"/>
+<text x="62.00" y="237.2" text-anchor="end" font-size="14" font-weight="400" fill="#506880">2</text>
+<path d="M74 199.80h390" stroke="#dce4ec"/>
+<text x="62.00" y="204.8" text-anchor="end" font-size="14" font-weight="400" fill="#506880">3</text>
+<path d="M74 167.40h390" stroke="#dce4ec"/>
+<text x="62.00" y="172.4" text-anchor="end" font-size="14" font-weight="400" fill="#506880">4</text>
+<path d="M74 135.00h390" stroke="#dce4ec"/>
+<text x="62.00" y="140.0" text-anchor="end" font-size="14" font-weight="400" fill="#506880">5</text>
+<text x="74.00" y="325" text-anchor="middle" font-size="15" font-weight="400" fill="#506880">04:05</text>
+<text x="204.00" y="325" text-anchor="middle" font-size="15" font-weight="400" fill="#506880">04:10</text>
+<text x="334.00" y="325" text-anchor="middle" font-size="15" font-weight="400" fill="#506880">04:15</text>
+<text x="464.00" y="325" text-anchor="middle" font-size="15" font-weight="400" fill="#506880">04:20</text>
+<circle cx="74.00" cy="268.65" r="3.5" fill="#365c99"/>
+<circle cx="100.00" cy="270.68" r="3.5" fill="#365c99"/>
+<circle cx="126.00" cy="272.70" r="3.5" fill="#365c99"/>
+<circle cx="152.00" cy="274.73" r="3.5" fill="#365c99"/>
+<circle cx="178.00" cy="276.75" r="3.5" fill="#365c99"/>
+<circle cx="204.00" cy="278.77" r="3.5" fill="#365c99"/>
+<circle cx="230.00" cy="280.80" r="3.5" fill="#365c99"/>
+<circle cx="256.00" cy="282.82" r="3.5" fill="#365c99"/>
+<circle cx="282.00" cy="284.85" r="3.5" fill="#365c99"/>
+<circle cx="308.00" cy="286.88" r="3.5" fill="#365c99"/>
+<circle cx="334.00" cy="288.90" r="3.5" fill="#365c99"/>
+<circle cx="360.00" cy="290.93" r="3.5" fill="#365c99"/>
+<circle cx="386.00" cy="292.95" r="3.5" fill="#365c99"/>
+<circle cx="412.00" cy="294.98" r="3.5" fill="#365c99"/>
+<circle cx="438.00" cy="297.00" r="3.5" fill="#365c99"/>
+<circle cx="464.00" cy="297.00" r="3.5" fill="#365c99"/>
+<polyline points="74.00,268.65 100.00,270.68 126.00,272.70 152.00,274.73 178.00,276.75 204.00,278.77 230.00,280.80 256.00,282.82 282.00,284.85 308.00,286.88 334.00,288.90 360.00,290.93 386.00,292.95 412.00,294.98 438.00,297.00 464.00,297.00" fill="none" stroke="#365c99" stroke-width="2.8"/>
+<circle cx="74.00" cy="141.43" r="3.5" fill="#008478"/>
+<circle cx="100.00" cy="141.80" r="3.5" fill="#008478"/>
+<circle cx="126.00" cy="142.17" r="3.5" fill="#008478"/>
+<circle cx="152.00" cy="142.54" r="3.5" fill="#008478"/>
+<circle cx="178.00" cy="142.91" r="3.5" fill="#008478"/>
+<circle cx="204.00" cy="143.28" r="3.5" fill="#008478"/>
+<circle cx="230.00" cy="143.65" r="3.5" fill="#008478"/>
+<circle cx="256.00" cy="144.02" r="3.5" fill="#008478"/>
+<circle cx="282.00" cy="144.39" r="3.5" fill="#008478"/>
+<circle cx="308.00" cy="144.76" r="3.5" fill="#008478"/>
+<circle cx="334.00" cy="145.13" r="3.5" fill="#008478"/>
+<circle cx="360.00" cy="145.51" r="3.5" fill="#008478"/>
+<circle cx="386.00" cy="145.88" r="3.5" fill="#008478"/>
+<circle cx="412.00" cy="146.25" r="3.5" fill="#008478"/>
+<circle cx="438.00" cy="146.62" r="3.5" fill="#008478"/>
+<circle cx="464.00" cy="146.62" r="3.5" fill="#008478"/>
+<polyline points="74.00,141.43 100.00,141.80 126.00,142.17 152.00,142.54 178.00,142.91 204.00,143.28 230.00,143.65 256.00,144.02 282.00,144.39 308.00,144.76 334.00,145.13 360.00,145.51 386.00,145.88 412.00,146.25 438.00,146.62 464.00,146.62" fill="none" stroke="#008478" stroke-width="2.8"/>
+<text x="564.00" y="112" text-anchor="start" font-size="18" font-weight="650" fill="#20364e">Свободные inode, тыс.</text>
+<path d="M564 297.00h390" stroke="#dce4ec"/>
+<text x="552.00" y="302.0" text-anchor="end" font-size="14" font-weight="400" fill="#506880">0</text>
+<path d="M564 273.86h390" stroke="#dce4ec"/>
+<text x="552.00" y="278.85714285714283" text-anchor="end" font-size="14" font-weight="400" fill="#506880">10</text>
+<path d="M564 250.71h390" stroke="#dce4ec"/>
+<text x="552.00" y="255.71428571428572" text-anchor="end" font-size="14" font-weight="400" fill="#506880">20</text>
+<path d="M564 227.57h390" stroke="#dce4ec"/>
+<text x="552.00" y="232.57142857142856" text-anchor="end" font-size="14" font-weight="400" fill="#506880">30</text>
+<path d="M564 204.43h390" stroke="#dce4ec"/>
+<text x="552.00" y="209.42857142857144" text-anchor="end" font-size="14" font-weight="400" fill="#506880">40</text>
+<path d="M564 181.29h390" stroke="#dce4ec"/>
+<text x="552.00" y="186.28571428571428" text-anchor="end" font-size="14" font-weight="400" fill="#506880">50</text>
+<path d="M564 158.14h390" stroke="#dce4ec"/>
+<text x="552.00" y="163.14285714285714" text-anchor="end" font-size="14" font-weight="400" fill="#506880">60</text>
+<path d="M564 135.00h390" stroke="#dce4ec"/>
+<text x="552.00" y="140.0" text-anchor="end" font-size="14" font-weight="400" fill="#506880">70</text>
+<text x="564.00" y="325" text-anchor="middle" font-size="15" font-weight="400" fill="#506880">04:05</text>
+<text x="694.00" y="325" text-anchor="middle" font-size="15" font-weight="400" fill="#506880">04:10</text>
+<text x="824.00" y="325" text-anchor="middle" font-size="15" font-weight="400" fill="#506880">04:15</text>
+<text x="954.00" y="325" text-anchor="middle" font-size="15" font-weight="400" fill="#506880">04:20</text>
+<circle cx="564.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="590.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="616.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="642.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="668.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="694.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="720.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="746.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="772.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="798.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="824.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="850.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="876.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="902.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="928.00" cy="153.51" r="3.5" fill="#365c99"/>
+<circle cx="954.00" cy="153.51" r="3.5" fill="#365c99"/>
+<polyline points="564.00,153.51 590.00,153.51 616.00,153.51 642.00,153.51 668.00,153.51 694.00,153.51 720.00,153.51 746.00,153.51 772.00,153.51 798.00,153.51 824.00,153.51 850.00,153.51 876.00,153.51 902.00,153.51 928.00,153.51 954.00,153.51" fill="none" stroke="#365c99" stroke-width="2.8"/>
+<circle cx="564.00" cy="199.80" r="3.5" fill="#008478"/>
+<circle cx="590.00" cy="206.74" r="3.5" fill="#008478"/>
+<circle cx="616.00" cy="213.69" r="3.5" fill="#008478"/>
+<circle cx="642.00" cy="220.63" r="3.5" fill="#008478"/>
+<circle cx="668.00" cy="227.57" r="3.5" fill="#008478"/>
+<circle cx="694.00" cy="234.51" r="3.5" fill="#008478"/>
+<circle cx="720.00" cy="241.46" r="3.5" fill="#008478"/>
+<circle cx="746.00" cy="248.40" r="3.5" fill="#008478"/>
+<circle cx="772.00" cy="255.34" r="3.5" fill="#008478"/>
+<circle cx="798.00" cy="262.29" r="3.5" fill="#008478"/>
+<circle cx="824.00" cy="269.23" r="3.5" fill="#008478"/>
+<circle cx="850.00" cy="276.17" r="3.5" fill="#008478"/>
+<circle cx="876.00" cy="283.11" r="3.5" fill="#008478"/>
+<circle cx="902.00" cy="290.06" r="3.5" fill="#008478"/>
+<circle cx="928.00" cy="297.00" r="3.5" fill="#008478"/>
+<circle cx="954.00" cy="297.00" r="3.5" fill="#008478"/>
+<polyline points="564.00,199.80 590.00,206.74 616.00,213.69 642.00,220.63 668.00,227.57 694.00,234.51 720.00,241.46 746.00,248.40 772.00,255.34 798.00,262.29 824.00,269.23 850.00,276.17 876.00,283.11 902.00,290.06 928.00,297.00 954.00,297.00" fill="none" stroke="#008478" stroke-width="2.8"/>
+</g></svg>

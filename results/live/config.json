@@ -1,0 +1,267 @@
+{
+  "arch": "arm64",
+  "delay_seconds": 1,
+  "httpx": "0.29.0",
+  "inputs_sha256": {
+    "payment.json": "31a6eeb8ca0dc9ac5a96a268893fa2a415973932f077048d10a9130b2b23e21b",
+    "payments-v2/configs/98bcad7.yaml": "5c066891f34b93b7a3da9dbfff6f9ecd39c5acf63cdf1c25b7c9bf32f1e8ec29",
+    "payments-v2/configs/a81f2c9.yaml": "266a1d9adadaed05d79f2ce36a476537cb7168fcea4e5465fdf8d2df9a9f909a",
+    "payments-v2/deployments.jsonl": "02fa013e86e0c5b2934d09e871fa1bcabb1238f1bf048b6e3952940724c22d1f",
+    "payments-v2/logs/payment-service-01.log": "ba5ed6ae100deeb8568a21ef47f2967fe163c2bd4852c4a370e67c253428f5bd",
+    "payments-v2/logs/payment-service-02.log": "91646797737210a3e5d15a8e003a961ae48e6afc981807c9aab870ce7b6a6989",
+    "payments-v2/logs/payment-service-03.log": "32c1a494f30fe752abecedb9732a9f584bd82b23a464f1885627aeb34dd88c82",
+    "payments-v2/metrics.json": "36fac224f8e10d63699b43d19a49f8b6f60d590b99207030134402c7aee348c7",
+    "upload-alt.json": "d86996d132d15df194a6da1b982a58409cb7cc55131f0c0f1b3ed73c5c5d9121",
+    "upload.json": "693331c86ebcc3e57ccb0447a14516187e10896e63c185aca677c51d3edd5d24",
+    "uploads-v2/configs/045ce65.yaml": "525369bd16146335c321d2315ed136843d1302d0dea42abaf78cdf04ee6af497",
+    "uploads-v2/configs/b5b16bf.yaml": "89bc0ab73e0f82fb345a018277060fee713131327bcc2ec42346d6169022ebd6",
+    "uploads-v2/deployments.jsonl": "de155d30a47c3154e2b18a1bc60e56e9811105073d3164b89ff3976aa537d930",
+    "uploads-v2/logs/upload-service-01.log": "2d98704a413ee06f4f6b1835432b4e8c34d45dd57979e8175d8ed3bf9286b4c6",
+    "uploads-v2/logs/upload-service-02.log": "b7345d6c25c1be86278e89400e3ba745ceb619fad4af667dad7aeffa9b9140da",
+    "uploads-v2/logs/upload-service-03.log": "bc7fdfa68565a365cd136f058309384202bf6a601ac354931f103a700b77aaf4",
+    "uploads-v2/metrics.json": "bd25981751d1a92e3772fd3e3e91b7c563dfdb1c7f1d3763a0c5892895a0ff73",
+    "uploads-v2/storage.tsv": "deb1a3a72e2ae1b1db34fa0dc4c405950ffbd3b701b1d0a99f4d84edd08debfb",
+    "uploads-v2b/configs/045ce65.yaml": "525369bd16146335c321d2315ed136843d1302d0dea42abaf78cdf04ee6af497",
+    "uploads-v2b/configs/b5b16bf.yaml": "89bc0ab73e0f82fb345a018277060fee713131327bcc2ec42346d6169022ebd6",
+    "uploads-v2b/deployments.jsonl": "de155d30a47c3154e2b18a1bc60e56e9811105073d3164b89ff3976aa537d930",
+    "uploads-v2b/logs/upload-service-01.log": "2d98704a413ee06f4f6b1835432b4e8c34d45dd57979e8175d8ed3bf9286b4c6",
+    "uploads-v2b/logs/upload-service-02.log": "b7345d6c25c1be86278e89400e3ba745ceb619fad4af667dad7aeffa9b9140da",
+    "uploads-v2b/logs/upload-service-03.log": "bc7fdfa68565a365cd136f058309384202bf6a601ac354931f103a700b77aaf4",
+    "uploads-v2b/metrics.json": "2b726fb35bf371036cb5d48f2a872aaee23e6d58da0ec6b1b4d2c3a6a7dc141d",
+    "uploads-v2b/storage.tsv": "a3d9529fc1a107d0792c315e9e04073d5ce60dcd51e73162528d9fa8f0394cd0"
+  },
+  "instructions_sha256": "49368d6fab3b670bb8f9f22ef111c59f88858666d18d9973264b902266dd5bd9",
+  "lease_seconds": 120,
+  "max_attempts": 3,
+  "max_reads": 8,
+  "max_tokens": 512,
+  "mode": "http",
+  "model": "deepseek-v4-flash-0731:free",
+  "model_timeout_s": 90,
+  "os": "Darwin",
+  "poll_s": 0.5,
+  "python": "3.15.3",
+  "reasoning_effort": "none",
+  "schedule": [
+    {
+      "alert": {
+        "alert_id": "A1",
+        "dataset": "payments-v2",
+        "service": "payment-service",
+        "severity": "critical",
+        "started_at": "2026-12-01T03:14:00Z",
+        "symptom": "HTTP 500 responses reached 34% of requests"
+      },
+      "case": "baseline",
+      "trial": 1
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "baseline",
+      "trial": 1
+    },
+    {
+      "alert": {
+        "alert_id": "A3",
+        "dataset": "uploads-v2b",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "baseline",
+      "trial": 1
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "between_steps",
+      "trial": 1
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "during_model",
+      "trial": 1
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "cancel_running",
+      "trial": 1
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "cancel_running",
+      "trial": 2
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "during_model",
+      "trial": 2
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "between_steps",
+      "trial": 2
+    },
+    {
+      "alert": {
+        "alert_id": "A3",
+        "dataset": "uploads-v2b",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "baseline",
+      "trial": 2
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "baseline",
+      "trial": 2
+    },
+    {
+      "alert": {
+        "alert_id": "A1",
+        "dataset": "payments-v2",
+        "service": "payment-service",
+        "severity": "critical",
+        "started_at": "2026-12-01T03:14:00Z",
+        "symptom": "HTTP 500 responses reached 34% of requests"
+      },
+      "case": "baseline",
+      "trial": 2
+    },
+    {
+      "alert": {
+        "alert_id": "A1",
+        "dataset": "payments-v2",
+        "service": "payment-service",
+        "severity": "critical",
+        "started_at": "2026-12-01T03:14:00Z",
+        "symptom": "HTTP 500 responses reached 34% of requests"
+      },
+      "case": "baseline",
+      "trial": 3
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "baseline",
+      "trial": 3
+    },
+    {
+      "alert": {
+        "alert_id": "A3",
+        "dataset": "uploads-v2b",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "baseline",
+      "trial": 3
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "between_steps",
+      "trial": 3
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "during_model",
+      "trial": 3
+    },
+    {
+      "alert": {
+        "alert_id": "A2",
+        "dataset": "uploads-v2",
+        "service": "upload-service",
+        "severity": "high",
+        "started_at": "2026-12-01T04:20:00Z",
+        "symptom": "HTTP 500 responses increased on file uploads"
+      },
+      "case": "cancel_running",
+      "trial": 3
+    }
+  ],
+  "seed": 42,
+  "sqlalchemy": "2.1.10",
+  "sqlite": "3.55.0",
+  "timeout_s": 900
+}
