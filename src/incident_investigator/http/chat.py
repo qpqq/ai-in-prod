@@ -86,6 +86,7 @@ class ChatModel:
         self.name = name
         self.reasoning_effort = reasoning_effort
         self.max_tokens = max_tokens
+        self.instructions = INSTRUCTIONS
 
     @staticmethod
     def _observation(item: Observation) -> dict[str, object]:
@@ -121,7 +122,7 @@ class ChatModel:
 
         request = {
             'model': self.name,
-            'messages': [{'role': 'system', 'content': INSTRUCTIONS}, {'role': 'user', 'content': prompt}],
+            'messages': [{'role': 'system', 'content': self.instructions}, {'role': 'user', 'content': prompt}],
             'response_format': {'type': 'json_object'},
             'max_tokens': self.max_tokens,
             'temperature': 0,
